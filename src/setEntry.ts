@@ -9,6 +9,14 @@ export function shownWeight(s: Pick<LoggedSet, 'weight' | 'weightTarget'>): numb
   return null
 }
 
+/** The reps already visible for a set. Typed reps win. Otherwise it is the target
+ *  shown in the empty field. Null when the field is blank. */
+export function shownReps(s: Pick<LoggedSet, 'reps' | 'repsTarget'>): number | null {
+  if (s.reps != null) return s.reps
+  if (s.repsTarget != null) return s.repsTarget
+  return null
+}
+
 /** Every planned set of this exercise has been checked off. A skipped exercise
  *  and an exercise with no sets are not done. */
 export function allSetsDone(ex: { skipReason?: string; sets: { done?: boolean }[] }): boolean {

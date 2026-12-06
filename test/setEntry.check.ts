@@ -3,7 +3,7 @@
 // newest first, never the workout in progress and never a lookalike name.
 import assert from 'node:assert/strict'
 import type { LoggedSet, Workout } from '../src/types'
-const { allSetsDone, exerciseHistory, isUnfinishedSet, shownWeight, weightsFilledForward } =
+const { allSetsDone, exerciseHistory, isUnfinishedSet, shownReps, shownWeight, weightsFilledForward } =
   require('../src/setEntry') as typeof import('../src/setEntry')
 
 const set = (weight: number | null, extra: Partial<LoggedSet> = {}): LoggedSet => ({
@@ -127,6 +127,15 @@ function main() {
     assert.equal(shownWeight({ weight: null, weightTarget: null }), null)
     assert.equal(shownWeight({ weight: 0, weightTarget: 100 }), 0)
     assert.equal(shownWeight({ weight: null, weightTarget: 0 }), 0)
+  })
+
+  // Checking a set writes down the reps shown in the field, same as the weight.
+  check(() => {
+    assert.equal(shownReps({ reps: 10, repsTarget: 12 }), 10)
+    assert.equal(shownReps({ reps: null, repsTarget: 12 }), 12)
+    assert.equal(shownReps({ reps: null, repsTarget: null }), null)
+    assert.equal(shownReps({ reps: null }), null)
+    assert.equal(shownReps({ reps: 0, repsTarget: 12 }), 0)
   })
 
   check(() => {

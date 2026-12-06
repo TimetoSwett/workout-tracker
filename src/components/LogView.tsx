@@ -27,7 +27,7 @@ import { restDone, subscribeRestDone } from '../restWatch'
 import { localDate, localDateDaysAgo } from '../dates'
 import { isScoringWorkout } from '../records'
 import { dayMarkers } from '../calendar'
-import { exerciseHistory, weightsFilledForward, allSetsDone, shownWeight } from '../setEntry'
+import { exerciseHistory, weightsFilledForward, allSetsDone, shownReps, shownWeight } from '../setEntry'
 import { guessNextTargets, mergeGuesses } from '../predictions'
 import { loadGuesses, saveGuesses } from '../targetStore'
 import { refineGuesses } from '../coachPredict'
@@ -211,7 +211,13 @@ export function LogView() {
     const exercise = getState().active?.exercises[exIdx]
     if (!exercise?.sets[setIdx]) return
     if (done) armRestAlert()
-    const sets = exercise.sets.map((s, j) => (j === setIdx ? { ...s, done, ...(weight != null ? { weight } : {}) } : s))
+    // Target reps are only a placeholder until the set is checked, so checking it writes
+    // that number down. Typed reps are kept as they are.
+    const fill = (s: LoggedSet): LoggedSet => {
+      const reps = done && s.reps == null ? shownReps(s) : null
+      return { ...s, done, ...(weight != null ? { weight } : {}), ...(reps != null ? { reps } : {}) }
+    }
+    const sets = exercise.sets.map((s, j) => (j === setIdx ? fill(s) : s))
     patch((a) => ({
       ...a,
       exercises: a.exercises.map((ex, i) => (i !== exIdx ? ex : { ...ex, sets })),
