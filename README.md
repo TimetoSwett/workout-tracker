@@ -7,6 +7,8 @@ A free, offline-first PWA for logging workouts. Data syncs to **your own Dropbox
 ## Features
 
 - **Log** — set-by-set weight/reps entry, exercise autocomplete, workout templates, rest timer with vibration, duration tracking
+- **Top sets** — tap a set's number to mark it **T**, a heavy warm-up before the work sets. It carries forward each week at the same load, can still set a PR, and is left out of volume, hard-set counts, and the work sets' targets
+- **Rep targets follow the weight** — type a heavier weight than suggested and the rep target drops; go lighter and it rises (same estimated 1RM, Epley). Checking off the set saves the reps shown
 - **History** — weekly volume chart, best lifts (PRs), full workout details, CSV/JSON export
 - **Body** — weight/body-fat trends, steps and sleep charts (from Samsung Health CSV imports or manual entry), synced to Dropbox as `metrics.jsonl`
 - **Insights** — AI analysis of your last 2–12 weeks with a selectable coaching philosophy (**Balanced**, **Powerlifting**, **Hypertrophy**, or **Hybrid** strength + size), always-on recovery monitoring that recommends rest days/deloads when your logs show fatigue, calorie/macro prescriptions when you set a goal (cut/maintain/bulk), an optional athlete profile (age, height, bodyweight, injuries) for tailored advice, and follow-up chat

@@ -595,6 +595,21 @@ button {
   color: var(--muted);
   font-size: 0.85rem;
   text-align: center;
+  /* A button (tap to mark a top set) that still reads as the plain set number. */
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0;
+  min-height: 36px;
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.set-num.top {
+  color: var(--warn);
+  border-color: var(--warn);
+  font-weight: 700;
 }
 
 .set-row.done .set-input {
@@ -603,6 +618,10 @@ button {
 
 .set-row.done .set-num {
   color: var(--accent);
+}
+
+.set-row.done .set-num.top {
+  color: var(--warn);
 }
 
 .log-actions {

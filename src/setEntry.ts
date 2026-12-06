@@ -1,5 +1,6 @@
 import type { LoggedExercise, LoggedSet, Workout } from './types'
-import { isCompletedSet, isScoringWorkout } from './records'
+import { estimate1RM, isCompletedSet, isScoringWorkout, isTopSet } from './records'
+import { topSetIndex } from './topSet'
 
 /** The weight already visible for a set. A typed number wins. Otherwise it is the
  *  suggested weight shown in the empty field. Null when the field is blank. */
@@ -9,12 +10,30 @@ export function shownWeight(s: Pick<LoggedSet, 'weight' | 'weightTarget'>): numb
   return null
 }
 
-/** The reps already visible for a set. Typed reps win. Otherwise it is the target
- *  shown in the empty field. Null when the field is blank. */
-export function shownReps(s: Pick<LoggedSet, 'reps' | 'repsTarget'>): number | null {
+const MAX_ADJUSTED_REPS = 50
+
+/** The rep target for the weight actually typed in.
+ *
+ *  The plan says `weightTarget` x `repsTarget`. Typing a different weight keeps the
+ *  effort about the same: the estimated 1RM of the plan (Epley, the formula the rest of
+ *  the app uses) is held fixed and solved for reps at the new weight. Heavier means fewer
+ *  reps, lighter means more, never below 1 or above 50. The stored plan is not changed;
+ *  this is only what the field shows and what checking the set writes down. */
+export function adjustedRepsTarget(
+  s: Pick<LoggedSet, 'weight' | 'weightTarget' | 'repsTarget'>,
+): number | null {
+  const { weight, weightTarget, repsTarget } = s
+  if (repsTarget == null) return null
+  if (weight == null || weight <= 0 || weightTarget == null || weightTarget <= 0 || weight === weightTarget) return repsTarget
+  const reps = Math.round(30 * (estimate1RM(weightTarget, repsTarget) / weight - 1))
+  return Math.min(MAX_ADJUSTED_REPS, Math.max(1, reps))
+}
+
+/** The reps already visible for a set. Typed reps win. Otherwise it is the target shown
+ *  in the empty field, adjusted for the weight typed in. Null when the field is blank. */
+export function shownReps(s: Pick<LoggedSet, 'reps' | 'repsTarget'> & Partial<Pick<LoggedSet, 'weight' | 'weightTarget'>>): number | null {
   if (s.reps != null) return s.reps
-  if (s.repsTarget != null) return s.repsTarget
-  return null
+  return adjustedRepsTarget({ weight: s.weight ?? null, weightTarget: s.weightTarget ?? null, repsTarget: s.repsTarget ?? null })
 }
 
 /** Every planned set of this exercise has been checked off. A skipped exercise
@@ -38,11 +57,14 @@ export function isUnfinishedSet(s: LoggedSet): boolean {
  *  every other exercise are untouched. The caller only passes the current exercise.
  */
 export function weightsFilledForward(sets: LoggedSet[], index: number, previous: number | null): LoggedSet[] {
+  // A top set is heavier than the work on purpose, so its weight never spreads, and a
+  // work weight passes over any top set below it.
+  if (sets[index] && isTopSet(sets[index])) return sets
   const next = sets[index]?.weight ?? null
   if (next == null || Object.is(next, previous)) return sets
   let changed = false
   const filled = sets.map((s, i) => {
-    if (i <= index || !isUnfinishedSet(s) || Object.is(s.weight, next)) return s
+    if (i <= index || isTopSet(s) || !isUnfinishedSet(s) || Object.is(s.weight, next)) return s
     changed = true
     return { ...s, weight: next }
   })
@@ -52,6 +74,8 @@ export function weightsFilledForward(sets: LoggedSet[], index: number, previous:
 export interface HistorySet {
   weight: number | null
   reps: number | null
+  /** Present on the session's top set. */
+  top?: true
 }
 
 export interface ExerciseHistorySession {
@@ -88,7 +112,11 @@ export function exerciseHistory(
     if (w.id === activeWorkoutId || !isScoringWorkout(w)) continue
     for (const ex of w.exercises) {
       if (!sameExercise(ex, current)) continue
-      const sets = ex.sets.filter(isCompletedSet).map((s) => ({ weight: s.weight, reps: s.reps }))
+      const top = topSetIndex(ex.sets)
+      const sets: HistorySet[] = ex.sets
+        .map((s, i) => ({ s, i }))
+        .filter(({ s }) => isCompletedSet(s))
+        .map(({ s, i }) => (i === top ? { weight: s.weight, reps: s.reps, top: true as const } : { weight: s.weight, reps: s.reps }))
       if (sets.length === 0) continue
       sessions.push({ workoutId: w.id, date: w.date, startedAt: w.startedAt, sets })
     }

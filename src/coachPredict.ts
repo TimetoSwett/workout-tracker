@@ -7,6 +7,7 @@ const SYSTEM = `You set the next weight and reps for each exercise after a finis
 Reply with ONLY a JSON array. Each item is {"name": string, "weight": number, "reps": number}.
 Copy each name exactly from the plan lines. Weight is in the unit given.
 Use that exercise's own history and what just happened for its muscle. Do not copy one lift's weight onto a different lift.
+Weight and reps are for the work sets. A set marked "top set" is a heavy warm-up the app handles on its own; never base the work weight on it.
 If an exercise has no history, omit it. One item per exercise you can judge. No prose.`
 
 /** Reads the finished workout and stores next targets. No chat message is produced.

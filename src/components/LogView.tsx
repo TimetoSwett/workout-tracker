@@ -27,7 +27,7 @@ import { restDone, subscribeRestDone } from '../restWatch'
 import { localDate, localDateDaysAgo } from '../dates'
 import { isScoringWorkout } from '../records'
 import { dayMarkers } from '../calendar'
-import { exerciseHistory, weightsFilledForward, allSetsDone, shownReps, shownWeight } from '../setEntry'
+import { exerciseHistory, weightsFilledForward, allSetsDone, adjustedRepsTarget, shownReps, shownWeight } from '../setEntry'
 import { guessNextTargets, mergeGuesses } from '../predictions'
 import { loadGuesses, saveGuesses } from '../targetStore'
 import { refineGuesses } from '../coachPredict'
@@ -188,6 +188,24 @@ export function LogView() {
       if (sets === ex.sets) return a
       return { ...a, exercises: a.exercises.map((e, i) => (i === exIdx ? { ...e, sets } : e)) }
     })
+  }
+
+  /** One top set per exercise: marking a set clears the label from any other set. */
+  function toggleTopSet(exIdx: number, setIdx: number) {
+    patch((a) => ({
+      ...a,
+      exercises: a.exercises.map((ex, i) => {
+        if (i !== exIdx) return ex
+        const makeTop = ex.sets[setIdx]?.kind !== 'top'
+        return {
+          ...ex,
+          sets: ex.sets.map((s, j) => {
+            const { kind: _kind, ...rest } = s
+            return j === setIdx && makeTop ? { ...rest, kind: 'top' as const } : rest
+          }),
+        }
+      }),
+    }))
   }
 
   function patchExercise(exIdx: number, e: Partial<LoggedExercise>) {
@@ -527,7 +545,16 @@ export function LogView() {
             </div>
             {ex.sets.map((s, setIdx) => (
               <div key={setIdx} class={`set-row ${s.done ? 'done' : ''}`}>
-                <span class="set-num">{setIdx + 1}</span>
+                <button
+                  type="button"
+                  class={`set-num ${s.kind === 'top' ? 'top' : ''}`}
+                  aria-pressed={s.kind === 'top'}
+                  aria-label={s.kind === 'top' ? `Set ${setIdx + 1} is a top set. Tap to make it a work set` : `Set ${setIdx + 1}. Tap to mark as a top set`}
+                  title={s.kind === 'top' ? 'Top set (heavy warm-up, not counted in volume). Tap to make it a work set' : 'Tap to mark as a top set (heavy warm-up)'}
+                  onClick={() => toggleTopSet(exIdx, setIdx)}
+                >
+                  {s.kind === 'top' ? 'T' : setIdx + 1}
+                </button>
                 <input
                   class="set-input"
                   type="number"
@@ -548,7 +575,10 @@ export function LogView() {
                   type="number"
                   inputMode="numeric"
                   min="0"
-                  placeholder={s.repsTarget != null ? String(s.repsTarget) : undefined}
+                  placeholder={(() => {
+                    const r = adjustedRepsTarget(s)
+                    return r != null ? String(r) : undefined
+                  })()}
                   value={s.reps ?? ''}
                   onInput={(e) => patchSet(exIdx, setIdx, { reps: numOrNull((e.target as HTMLInputElement).value) })}
                 />
@@ -791,7 +821,10 @@ function ExerciseHistory({
                 <div class="history-date">{sess.date}</div>
                 <ol>
                   {sess.sets.map((s, j) => (
-                    <li key={j}>{formatHistorySet(s.weight, s.reps, unit)}</li>
+                    <li key={j}>
+                      {s.top ? 'Top set · ' : ''}
+                      {formatHistorySet(s.weight, s.reps, unit)}
+                    </li>
                   ))}
                 </ol>
               </li>

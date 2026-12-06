@@ -5,6 +5,9 @@ export interface LoggedSet {
   weightTarget?: number | null
   repsTarget?: number | null
   status?: 'complete' | 'skipped' | 'pending'
+  /** 'top' marks a heavy warm-up before the work sets. It keeps strength up, can hold a
+   *  record, and is left out of volume, hard-set counts and the work sets' targets. */
+  kind?: 'top'
 }
 
 export interface LoggedExercise {

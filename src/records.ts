@@ -33,11 +33,19 @@ export function isScoringSet(s: LoggedSet): boolean {
  *  effort and counts here. The only questions are whether the user did the set and whether
  *  it had reps; a row with no reps is a plan, not work.
  *
+ *  A labelled top set is excluded: it is a heavy warm-up, not work.
+ *
  *  This is the one effort rule. Volume, set counts, the coach's hard-set totals and its
  *  rep-bucket mix all run off it, so the number on a workout card and the number in the
  *  prompt cannot disagree. */
 export function isHardSet(s: LoggedSet): boolean {
-  return isCompletedSet(s) && (s.reps ?? 0) > 0
+  return isCompletedSet(s) && (s.reps ?? 0) > 0 && !isTopSet(s)
+}
+
+/** A heavy warm-up the user labelled as a top set. It is real lifting, so it can hold a
+ *  record (`isScoringSet`), but it is not hypertrophy work, so it is not a hard set. */
+export function isTopSet(s: Pick<LoggedSet, 'kind'>): boolean {
+  return s.kind === 'top'
 }
 
 /** Does this session contribute training data at all? A workout marked skipped does not,

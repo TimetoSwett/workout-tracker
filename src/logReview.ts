@@ -1,5 +1,5 @@
 import type { Workout } from './types'
-import { isCompletedSet, isScoringWorkout } from './records'
+import { isCompletedSet, isScoringWorkout, isTopSet } from './records'
 
 export interface LogEdit {
   id: string
@@ -67,7 +67,7 @@ export function findLogEdits(workouts: Workout[], planNames: string[], unit: str
       const key = ex.name.trim().toLowerCase()
       const nums = weightsByName.get(key) ?? []
       for (const s of ex.sets) {
-        if (isCompletedSet(s) && s.weight != null && s.weight > 0) nums.push(s.weight)
+        if (isCompletedSet(s) && !isTopSet(s) && s.weight != null && s.weight > 0) nums.push(s.weight)
       }
       weightsByName.set(key, nums)
     }
@@ -95,7 +95,8 @@ export function findLogEdits(workouts: Workout[], planNames: string[], unit: str
       const mid = median(samples)
       if (!(mid > 0)) continue
       ex.sets.forEach((s, setIndex) => {
-        if (!isCompletedSet(s) || s.weight == null || s.weight <= 0) return
+        // A labelled top set is heavy on purpose, not a typo.
+        if (!isCompletedSet(s) || isTopSet(s) || s.weight == null || s.weight <= 0) return
         if (s.weight > mid * 2.5 || s.weight < mid * 0.4) {
           const to = String(round1(mid))
           edits.push({

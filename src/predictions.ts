@@ -1,12 +1,18 @@
 import type { Mesocycle, MesoTemplateExercise, Workout } from './types'
 import { deloadWeekOf, mesoPosition } from './mesoEngine'
 import { isCompletedSet, isScoringWorkout } from './records'
+import { splitTopSet, topSetIndex, type TopTarget } from './topSet'
 
 export interface TargetGuess {
   name: string
   weight: number | null
   reps: number | null
+  /** The heavy opener to suggest before the work sets, when the last session had one. */
+  top?: TopTarget | null
 }
+
+/** A guess as the plan engine reads it. `top` is always worked out live from history. */
+export type GuessForPlan = { weight: number | null; reps: number | null; top?: TopTarget | null }
 
 const PLATE = 2.5
 const DELOAD = 0.6
@@ -24,17 +30,27 @@ function increment(unit: 'lbs' | 'kg'): number {
 }
 
 interface Performed {
+  /** Heaviest work set. A top set is left out: it would make it every set's target. */
   weight: number
+  /** Reps of each work set. */
   reps: number[]
+  /** Completed sets including the top set, to compare with the planned set count. */
+  setCount: number
+  top: TopTarget | null
 }
 
 function performed(ex: Workout['exercises'][number]): Performed | null {
   if (ex.skipReason) return null
-  const sets = ex.sets.filter((s) => isCompletedSet(s) && s.weight != null && s.weight > 0)
+  const loaded = (s: Workout['exercises'][number]['sets'][number]) => isCompletedSet(s) && s.weight != null && s.weight > 0
+  const { top, work } = splitTopSet(ex.sets)
+  const sets = work.filter(loaded)
   if (sets.length === 0) return null
+  const topDone = top && loaded(top) ? { weight: top.weight as number, reps: top.reps } : null
   return {
     weight: Math.max(...sets.map((s) => s.weight as number)),
     reps: sets.map((s) => s.reps ?? 0),
+    setCount: sets.length + (topDone ? 1 : 0),
+    top: topDone,
   }
 }
 
@@ -59,7 +75,7 @@ function repGoal(ex: MesoTemplateExercise, last: Performed | null): number | nul
 }
 
 function earnedIncrease(last: Performed, plannedSets: number, goal: number): boolean {
-  return last.reps.length >= Math.max(1, plannedSets) && last.reps.every((r) => r >= goal)
+  return last.setCount >= Math.max(1, plannedSets) && last.reps.every((r) => r >= goal)
 }
 
 /** True when the next time this exercise appears on the plan is a deload week. */
@@ -150,7 +166,7 @@ export function guessNextTargets(input: {
     let weight = last.weight
     if (deload) weight = roundPlate(last.weight * DELOAD)
     else if (!blocked && goal != null && earnedIncrease(last, ex.sets, goal)) weight = roundPlate(last.weight + increment(input.unit))
-    guesses.push({ name: ex.name.trim(), weight, reps: goal })
+    guesses.push({ name: ex.name.trim(), weight, reps: goal, top: deload ? null : last.top })
   }
   return guesses
 }
@@ -161,11 +177,13 @@ export function guessesToMap(guesses: TargetGuess[]): Record<string, TargetGuess
   return map
 }
 
-/** Stored guesses win. A live guess fills any exercise the coach has not set yet. */
-export function mergeGuesses(live: TargetGuess[], stored: Record<string, { weight: number | null; reps: number | null }>): Record<string, { weight: number | null; reps: number | null }> {
-  const map: Record<string, { weight: number | null; reps: number | null }> = {}
-  for (const g of live) map[norm(g.name)] = { weight: g.weight, reps: g.reps }
-  for (const [key, value] of Object.entries(stored)) map[key] = { weight: value.weight, reps: value.reps }
+/** Stored guesses win. A live guess fills any exercise the coach has not set yet.
+ *  The top set always comes from the live guess: stored guesses predate it, and the coach
+ *  only sets work weights. */
+export function mergeGuesses(live: TargetGuess[], stored: Record<string, { weight: number | null; reps: number | null }>): Record<string, GuessForPlan> {
+  const map: Record<string, GuessForPlan> = {}
+  for (const g of live) map[norm(g.name)] = { weight: g.weight, reps: g.reps, top: g.top ?? null }
+  for (const [key, value] of Object.entries(stored)) map[key] = { weight: value.weight, reps: value.reps, top: map[key]?.top ?? null }
   return map
 }
 
@@ -214,9 +232,11 @@ export function coachGuessBrief(workouts: Workout[], finished: Workout, plan: Me
   const lines: string[] = [`Unit: ${unit}`, '', 'FINISHED']
   for (const ex of finished.exercises) {
     if (ex.skipReason) continue
+    const top = topSetIndex(ex.sets)
     const sets = ex.sets
-      .filter((s) => isCompletedSet(s))
-      .map((s) => `${s.weight ?? '?'}x${s.reps ?? '?'}`)
+      .map((s, i) => ({ s, i }))
+      .filter(({ s }) => isCompletedSet(s))
+      .map(({ s, i }) => `${s.weight ?? '?'}x${s.reps ?? '?'}${i === top ? ' (top set)' : ''}`)
       .join(', ')
     if (sets) lines.push(`${ex.name}: ${sets}`)
   }
@@ -229,7 +249,8 @@ export function coachGuessBrief(workouts: Workout[], finished: Workout, plan: Me
       const logged = w.exercises.find((e) => norm(e.name) === key)
       const done = logged ? performed(logged) : null
       if (!done) continue
-      sessions.push(`${w.date}: ${done.weight}x${done.reps.join('/')}`)
+      const top = done.top ? ` (top set ${done.top.weight}x${done.top.reps ?? '?'})` : ''
+      sessions.push(`${w.date}: ${done.weight}x${done.reps.join('/')}${top}`)
       if (sessions.length === 3) break
     }
     const range = ex.repTarget ? `${ex.sets}x${ex.repTarget[0]}-${ex.repTarget[1]}` : `${ex.sets} sets`

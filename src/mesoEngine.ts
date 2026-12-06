@@ -2,6 +2,7 @@ import type { LoggedExercise, LoggedSet, Mesocycle, MesoTemplateExercise, Workou
 import { MUSCLE_GROUPS } from './types'
 import { dateOf } from './dates'
 import { isScoringWorkout } from './records'
+import { splitTopSet, topTargetOf, type TopTarget } from './topSet'
 
 export function muscleGroupName(id: number, overrides: Record<number, string> | undefined): string {
   return overrides?.[id] ?? MUSCLE_GROUPS.find((g) => g.id === id)?.name ?? `Muscle ${id}`
@@ -86,7 +87,10 @@ function nextTarget(
   const targetReps = repTarget?.[1] ?? repTarget?.[0] ?? null
   const last = lastPerformance(tex.id, sortedWorkouts)
   if (!last) return { weight: null, reps: targetReps }
-  const lastWeights = last.sets.map((s) => s.weight).filter((w): w is number => w != null)
+  // The work sets set the next work weight. A heavy top set would otherwise become every
+  // set's target, and its low reps would block every increase.
+  const { work } = splitTopSet(last.sets)
+  const lastWeights = work.map((s) => s.weight).filter((w): w is number => w != null)
   const lastWeight = lastWeights.length ? Math.max(...lastWeights) : null
   if (lastWeight == null) return { weight: null, reps: targetReps }
   if (isDeload) return { weight: roundToPlate(lastWeight * DELOAD_FACTOR), reps: repTarget?.[0] ?? targetReps }
@@ -95,7 +99,7 @@ function nextTarget(
   const hitAll =
     targetReps != null &&
     last.sets.length >= tex.sets &&
-    last.sets.every((s) => s.status !== 'skipped' && (s.reps ?? 0) >= targetReps)
+    work.every((s) => s.status !== 'skipped' && (s.reps ?? 0) >= targetReps)
   return { weight: hitAll ? lastWeight + WEIGHT_INCREMENT : lastWeight, reps: targetReps }
 }
 
@@ -107,7 +111,7 @@ export function generateWorkoutExercises(
   meso: Mesocycle,
   position: MesoPosition,
   allWorkouts: Workout[],
-  guesses?: Record<string, { weight: number | null; reps: number | null }>,
+  guesses?: Record<string, { weight: number | null; reps: number | null; top?: TopTarget | null }>,
 ): LoggedExercise[] {
   const day = meso.days[position.dayIndex]
   if (!day) return []
@@ -125,6 +129,13 @@ export function generateWorkoutExercises(
         ? { weight: null, reps: null, done: false }
         : { weight: null, reps: null, done: false, weightTarget: weight, repsTarget: reps },
     )
+    // The last session opened with a top set, so this one does too, at the same load.
+    // A deload has no heavy opener.
+    if (!position.isDeload && setCount >= 2) {
+      const last = lastPerformance(tex.id, relevant)
+      const top = guess && guess.top !== undefined ? guess.top : last ? topTargetOf(last.sets) : null
+      if (top) sets[0] = { weight: null, reps: null, done: false, kind: 'top', weightTarget: top.weight, repsTarget: top.reps }
+    }
     const exercise: LoggedExercise = {
       id: crypto.randomUUID(),
       name: tex.name,

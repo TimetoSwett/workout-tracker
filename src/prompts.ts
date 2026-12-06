@@ -7,8 +7,10 @@ import { compileMetrics, nutritionBlock } from './nutrition'
 import {
   beatsRecord,
   estimate1RM,
+  isCompletedSet,
   isHardSet,
   isScoringSet,
+  isTopSet,
   isScoringWorkout,
   scoringSets,
   type RecordSet,
@@ -129,6 +131,9 @@ export function compileWorkouts(workouts: Workout[], settings: Settings, mesocyc
       const sets = ex.sets
         .map((s) => {
           const performed = counts && isHardSet(s)
+          // A top set was lifted but is a heavy warm-up, so it is labelled rather than
+          // counted, and is not reported as unfinished.
+          const top = counts && isTopSet(s) && isCompletedSet(s)
           if (performed) {
             hardSets++
             const r = s.reps!
@@ -144,6 +149,7 @@ export function compileWorkouts(workouts: Workout[], settings: Settings, mesocyc
             : actual
           // Without this the numbers on an un-ticked row read exactly like a finished set,
           // and the session summary below would contradict the rows it is summarising.
+          if (top) return `${detail} [top set]`
           return performed ? detail : `${detail} [not completed]`
         })
         .join(', ')
