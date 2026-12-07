@@ -23,6 +23,14 @@ _Avoid_: Push, postpone (those mean doing it later, which is the default)
 **Deload**:
 The last week of a Mesocycle, with reduced load and sets, so fatigue drops before the next block.
 
+**Meso goal**:
+What a Mesocycle trains for: strength or hypertrophy. The progression rules and the coach both follow the goal of the current Mesocycle.
+_Avoid_: Philosophy, coaching style
+
+**Quick workout**:
+A one-off lifting session outside any Mesocycle, logged set by set. It never counts as a Meso day.
+_Avoid_: Template, freestyle workout
+
 **Priority**:
 How a Mesocycle treats one muscle group: emphasize, grow, or maintain.
 
@@ -36,8 +44,12 @@ _Avoid_: Exercise, when meaning the tracked movement
 The exact name a set was logged under. Several Exercise names can be linked to one Lift (for example "Bench Press" and "Bench Press (Medium Grip)"), and history still shows which name each session used.
 
 **Variant note**:
-A short note on a linked Exercise name that says how it differs from the rest of its Lift, such as "close grip, elbows tucked".
+A permanent note on a linked Exercise name that says how it differs from the rest of its Lift, such as "close grip, elbows tucked". Every linked name has one, and both Tucker and the coach read it.
 _Avoid_: Alias, nickname
+
+**Session note**:
+A one-off note on an exercise in a single session, such as "240 was two legs", written mainly for the coach.
+_Avoid_: Comment, exercise note
 
 **Top set**:
 A heavy, low-rep warm-up set before the Work sets, done to keep strength up. It can hold a record but is not counted as hypertrophy work.
