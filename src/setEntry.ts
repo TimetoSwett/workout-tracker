@@ -10,6 +10,22 @@ export function shownWeight(s: Pick<LoggedSet, 'weight' | 'weightTarget'>): numb
   return null
 }
 
+/** A number typed into a weight or reps field, or null when it is blank or not a number.
+ *  Accepts a decimal point or comma ("12.5", "12,5") and a trailing one while typing ("12."). */
+export function parseNumberDraft(text: string): number | null {
+  const t = text.trim().replace(',', '.')
+  if (!/^\d*\.?\d*$/.test(t) || !/\d/.test(t)) return null
+  const n = Number(t.endsWith('.') ? t.slice(0, -1) : t)
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
+
+/** What a number field should show: the text being typed while it still means the
+ *  stored value (so "12." or "12.50" are not snapped back to "12"), otherwise the value. */
+export function shownDraft(draft: string | undefined, value: number | null | undefined): string {
+  if (draft != null && parseNumberDraft(draft) === (value ?? null)) return draft
+  return value == null ? '' : String(value)
+}
+
 const MAX_ADJUSTED_REPS = 50
 
 /** The rep target for the weight actually typed in.

@@ -27,7 +27,7 @@ import { restDone, subscribeRestDone } from '../restWatch'
 import { localDate, localDateDaysAgo } from '../dates'
 import { isScoringWorkout } from '../records'
 import { dayMarkers } from '../calendar'
-import { exerciseHistory, weightsFilledForward, allSetsDone, adjustedRepsTarget, shownReps, shownWeight } from '../setEntry'
+import { exerciseHistory, weightsFilledForward, allSetsDone, adjustedRepsTarget, parseNumberDraft, shownDraft, shownReps, shownWeight } from '../setEntry'
 import { guessNextTargets, mergeGuesses } from '../predictions'
 import { loadGuesses, saveGuesses } from '../targetStore'
 import { refineGuesses } from '../coachPredict'
@@ -50,6 +50,15 @@ export function LogView() {
   const [historyId, setHistoryId] = useState<string | null>(null)
   const [skipPrompt, setSkipPrompt] = useState<null | { kind: 'day' } | { kind: 'exercise'; id: string }>(null)
   const weightBefore = useRef<number | null>(null)
+  // Text being typed in a weight field, keyed by exercise and set, so "12." survives until the next digit.
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const setDraft = (key: string, text: string | undefined) =>
+    setDrafts((d) => {
+      const next = { ...d }
+      if (text == null) delete next[key]
+      else next[key] = text
+      return next
+    })
   const [tick, setTick] = useState(0)
   const [toast, setToast] = useState('')
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -273,8 +282,8 @@ export function LogView() {
 
   function confirmAskedWeight() {
     if (!weightAsk) return
-    const n = parseFloat(weightDraft)
-    if (!Number.isFinite(n) || n < 0) {
+    const n = parseNumberDraft(weightDraft)
+    if (n == null) {
       setWeightError('Enter a weight')
       return
     }
@@ -557,15 +566,18 @@ export function LogView() {
                 </button>
                 <input
                   class="set-input"
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  min="0"
-                  step="2.5"
+                  autoComplete="off"
                   placeholder={s.weightTarget != null ? String(s.weightTarget) : undefined}
-                  value={s.weight ?? ''}
+                  value={shownDraft(drafts[`w${exIdx}-${setIdx}`], s.weight)}
                   onFocus={() => { weightBefore.current = s.weight }}
-                  onInput={(e) => patchSet(exIdx, setIdx, { weight: numOrNull((e.target as HTMLInputElement).value) })}
-                  onBlur={() => commitWeight(exIdx, setIdx)}
+                  onInput={(e) => {
+                    const text = (e.target as HTMLInputElement).value
+                    setDraft(`w${exIdx}-${setIdx}`, text)
+                    patchSet(exIdx, setIdx, { weight: parseNumberDraft(text) })
+                  }}
+                  onBlur={() => { setDraft(`w${exIdx}-${setIdx}`, undefined); commitWeight(exIdx, setIdx) }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur()
                   }}
@@ -580,7 +592,7 @@ export function LogView() {
                     return r != null ? String(r) : undefined
                   })()}
                   value={s.reps ?? ''}
-                  onInput={(e) => patchSet(exIdx, setIdx, { reps: numOrNull((e.target as HTMLInputElement).value) })}
+                  onInput={(e) => patchSet(exIdx, setIdx, { reps: parseNumberDraft((e.target as HTMLInputElement).value) })}
                 />
                 <button
                   class={`icon-btn ${s.done ? 'success' : ''}`}
@@ -744,10 +756,8 @@ export function LogView() {
             <div class="setting-row">
               <input
                 class="set-input"
-                type="number"
+                type="text"
                 inputMode="decimal"
-                min="0"
-                step="2.5"
                 autoFocus
                 aria-label={`Weight in ${settings.units}`}
                 value={weightDraft}
@@ -772,11 +782,6 @@ export function LogView() {
       )}
     </div>
   )
-}
-
-function numOrNull(v: string): number | null {
-  const n = parseFloat(v)
-  return Number.isFinite(n) && n >= 0 ? n : null
 }
 
 function formatHistorySet(weight: number | null, reps: number | null, unit: string): string {
