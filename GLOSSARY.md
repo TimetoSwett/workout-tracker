@@ -31,6 +31,13 @@ _Avoid_: Philosophy, coaching style
 A one-off lifting session outside any Mesocycle, logged set by set. It never counts as a Meso day.
 _Avoid_: Template, freestyle workout
 
+**Early deload warning**:
+A suggestion to start the Deload now, shown when Check-ins and performance point to built-up fatigue. Tucker decides; the app never deloads on its own.
+
+**Meso review**:
+A short conversation with the coach after the Deload about how the Mesocycle went and what the next one should focus on. It ends in a draft of the next Mesocycle, which starts only after Tucker approves it.
+_Avoid_: Recap, summary
+
 **Priority**:
 How a Mesocycle treats one muscle group: emphasize, grow, or maintain.
 
@@ -52,7 +59,7 @@ A one-off note on an exercise in a single session, such as "240 was two legs", w
 _Avoid_: Comment, exercise note
 
 **Top set**:
-A heavy, low-rep warm-up set before the Work sets, done to keep strength up. It can hold a record but is not counted as hypertrophy work.
+A heavy, low-rep warm-up set before the Work sets, done to keep strength up. It can hold a record but is not counted as hypertrophy work. Top sets belong to hypertrophy Mesocycles; a strength Mesocycle has none, because its Work sets are already heavy.
 _Avoid_: Heavy single, opener, warm-up (on its own)
 
 **Work set**:
