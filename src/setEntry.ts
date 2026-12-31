@@ -102,10 +102,9 @@ export interface ExerciseHistorySession {
 }
 
 function sameExercise(ex: LoggedExercise, current: { templateExerciseId?: string; name: string }): boolean {
-  // The same template slot is the same exercise, even if it was renamed.
-  if (current.templateExerciseId && ex.templateExerciseId === current.templateExerciseId) return true
-  // A new plan gets new ids, so past sessions of this lift are found by the exact
-  // name. A different spelling, including a longer name, is a different exercise.
+  // The name decides. A plan slot is not enough on its own: swapping an exercise for
+  // the day keeps the slot, so a slot match would show Leg Extension sessions under
+  // Walking Lunges. Linked names (ADR 0001) will widen this to a lift's other names.
   const name = current.name.trim().toLowerCase()
   if (!name) return false
   return ex.name.trim().toLowerCase() === name

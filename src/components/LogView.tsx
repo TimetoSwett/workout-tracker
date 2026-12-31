@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ActiveWorkout, LoggedExercise, LoggedSet, Template, Workout } from '../types'
-import { ConversionInProgressError, finishWorkout, getState, setActive as storeSetActive, setTemplates, uid, upsertWorkout, useStore } from '../store'
+import { ConversionInProgressError, finishWorkout, getState, saveMesocycle, setActive as storeSetActive, setTemplates, uid, upsertWorkout, useStore } from '../store'
+import { swapInPlan } from '../planSwap'
 import { sync } from '../sync'
 import { dropboxConfigured } from '../dropbox'
 import { buildSkippedWorkout, generateWorkoutExercises, mesoPosition, muscleGroupName } from '../mesoEngine'
@@ -162,7 +163,7 @@ export function LogView() {
     )
   }
 
-  function pickExercise(name: string) {
+  function pickExercise(name: string, keep: boolean) {
     if (picker === 'add') {
       patch((a) => ({ ...a, exercises: [...a.exercises, emptyExercise(name)] }))
     } else if (typeof picker === 'number') {
@@ -170,7 +171,24 @@ export function LogView() {
       // A swap changes which lift occupies this slot, nothing else: anything already
       // logged into it, its note, and its prescription all stay. Replacing the whole
       // exercise silently threw away completed sets with no undo.
-      patch((a) => ({ ...a, exercises: a.exercises.map((e, i) => (i !== idx ? e : { ...e, name })) }))
+      // "Keep in plan" also replaces the slot in the mesocycle for its remaining weeks.
+      // The slot gets a new id, and today's exercise moves to it, so today counts as
+      // the first session of the new exercise and the old one's history stays apart.
+      const current = active?.exercises[idx]
+      const meso = current?.templateExerciseId && active?.mesoId
+        ? (mesocycles.find((m) => m.id === active.mesoId && !m.deleted) ?? null)
+        : null
+      const newSlotId = uid()
+      const planned = keep && meso && current?.templateExerciseId
+        ? swapInPlan(meso, current.templateExerciseId, name, newSlotId, Date.now())
+        : null
+      if (planned) saveMesocycle(planned)
+      patch((a) => ({
+        ...a,
+        exercises: a.exercises.map((e, i) =>
+          i !== idx ? e : planned ? { ...e, name, templateExerciseId: newSlotId } : { ...e, name },
+        ),
+      }))
     }
     setPicker(null)
   }
@@ -529,7 +547,7 @@ export function LogView() {
                   Skip
                 </button>
               )}
-              <button class="icon-btn" title="Swap exercise (just for today)" onClick={() => setPicker(exIdx)}>
+              <button class="icon-btn" title="Swap exercise" onClick={() => setPicker(exIdx)}>
                 ⇄
               </button>
               <button
@@ -727,7 +745,17 @@ export function LogView() {
         )}
       </div>
     </div>
-      {picker != null && <ExercisePicker onPick={pickExercise} onClose={() => setPicker(null)} />}
+      {picker != null && (
+        <ExercisePicker
+          onPick={pickExercise}
+          onClose={() => setPicker(null)}
+          swapping={
+            typeof picker === 'number' && active?.mesoId && active.exercises[picker]?.templateExerciseId
+              ? active.exercises[picker].name
+              : undefined
+          }
+        />
+      )}
       {historyId != null && active.exercises.some((ex) => ex.id === historyId) && (
         <ExerciseHistory
           name={active.exercises.find((ex) => ex.id === historyId)!.name}

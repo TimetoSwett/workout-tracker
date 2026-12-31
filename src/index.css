@@ -1600,3 +1600,22 @@ code {
    inactive icons near `.tabbar button.active` — so zeroing it here loses no affordance. */
 #app .logging.compact .tabbar button { padding: 5px 0 6px; gap: 0; font-size: 0; }
 #app .logging.compact .tabbar .tab-icon { font-size: 1.15rem; }
+
+/* "Keep in plan" on the swap picker */
+.keep-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.75rem;
+  cursor: pointer;
+}
+.keep-toggle input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+.keep-toggle small {
+  display: block;
+  opacity: 0.7;
+  font-size: 0.8rem;
+}

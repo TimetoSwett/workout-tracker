@@ -69,10 +69,14 @@ function roundToPlate(w: number): number {
   return Math.round(w / PLATE_STEP) * PLATE_STEP
 }
 
-function lastPerformance(templateExerciseId: string, workouts: Workout[]): LoggedExercise | null {
+/** The last time this plan slot was done with its own exercise. A session where the
+ *  slot was swapped for something else (lunges in the leg extension slot, abs in the
+ *  incline curl slot) says nothing about this exercise, so it is passed over. */
+function lastPerformance(tex: { id: string; name: string }, workouts: Workout[]): LoggedExercise | null {
+  const name = tex.name.trim().toLowerCase()
   for (let i = workouts.length - 1; i >= 0; i--) {
     for (const ex of workouts[i].exercises) {
-      if (ex.templateExerciseId === templateExerciseId && !ex.skipReason) return ex
+      if (ex.templateExerciseId === tex.id && ex.name.trim().toLowerCase() === name && !ex.skipReason) return ex
     }
   }
   return null
@@ -85,7 +89,7 @@ function nextTarget(
 ): { weight: number | null; reps: number | null } {
   const { repTarget } = tex
   const targetReps = repTarget?.[1] ?? repTarget?.[0] ?? null
-  const last = lastPerformance(tex.id, sortedWorkouts)
+  const last = lastPerformance(tex, sortedWorkouts)
   if (!last) return { weight: null, reps: targetReps }
   // The work sets set the next work weight. A heavy top set would otherwise become every
   // set's target, and its low reps would block every increase.
@@ -132,7 +136,7 @@ export function generateWorkoutExercises(
     // The last session opened with a top set, so this one does too, at the same load.
     // A deload has no heavy opener.
     if (!position.isDeload && setCount >= 2) {
-      const last = lastPerformance(tex.id, relevant)
+      const last = lastPerformance(tex, relevant)
       const top = guess && guess.top !== undefined ? guess.top : last ? topTargetOf(last.sets) : null
       if (top) sets[0] = { weight: null, reps: null, done: false, kind: 'top', weightTarget: top.weight, repsTarget: top.reps }
     }
