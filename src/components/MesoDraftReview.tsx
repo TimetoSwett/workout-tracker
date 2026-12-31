@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import type { Mesocycle, MesoPriority, MesoTemplateDay, MesoTemplateExercise, Settings, Template, Workout } from '../types'
+import type { Mesocycle, MesoPriority, MesoTemplateDay, MesoTemplateExercise, Settings, Workout } from '../types'
 import { MUSCLE_GROUPS } from '../types'
 import { clampDeloadWeek, deloadWeekOf, muscleGroupName } from '../mesoEngine'
 import { collectKnownExerciseNames } from '../mesoDraft'
@@ -52,7 +52,6 @@ interface Props {
   meso: Mesocycle
   settings: Settings
   workouts: Workout[]
-  templates: Template[]
   mesocycles: Mesocycle[]
   onAccept: (meso: Mesocycle) => void
   onDiscard: () => void
@@ -64,12 +63,12 @@ interface Props {
  *  editor (name/unit/weeks, per-day exercises with sets/reps, priorities) plus the
  *  `goal` field that editor doesn't carry. Nothing here touches the meso store —
  *  the caller decides what Accept/Discard mean. */
-export function MesoDraftReview({ meso, settings, workouts, templates, mesocycles, onAccept, onDiscard, alreadySaved }: Props) {
+export function MesoDraftReview({ meso, settings, workouts, mesocycles, onAccept, onDiscard, alreadySaved }: Props) {
   const [draft, setDraft] = useState<Draft>(() => draftFromMeso(meso))
   const [pickerDay, setPickerDay] = useState<number | null>(null)
   const [renameTarget, setRenameTarget] = useState<{ dayIdx: number; exIdx: number } | null>(null)
 
-  const known = collectKnownExerciseNames(workouts, templates, mesocycles)
+  const known = collectKnownExerciseNames(workouts, mesocycles)
 
   function patch(fn: (d: Draft) => Draft) {
     setDraft(fn)

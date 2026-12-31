@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'preact/hooks'
 import { insertUpperHypertrophy } from './bundledMeso'
 import * as historyDb from './historyDb'
-import type { ActiveWorkout, Mesocycle, Settings, Template, Workout } from './types'
+import type { ActiveWorkout, Mesocycle, Settings, Workout } from './types'
 
 export interface Stored {
   workouts: Workout[]
   mesocycles: Mesocycle[]
-  templates: Template[]
   settings: Settings
   active: ActiveWorkout | null
 }
@@ -19,8 +18,9 @@ const DEFAULT_SETTINGS: Settings = { units: 'lbs', restSeconds: 90, philosophy: 
 
 interface ActiveSlice {
   active: ActiveWorkout | null
-  templates: Template[]
   settings: Settings
+  /** Retired Templates data preserved verbatim if already in storage; never exposed or deleted. */
+  templates?: unknown
 }
 
 interface HistorySlice {
@@ -54,7 +54,9 @@ function lsParse(key: string): unknown {
 }
 
 interface ActiveBoot {
-  activeSlice: ActiveSlice
+  activeSlice: { active: ActiveWorkout | null; settings: Settings }
+  /** Retired `templates` value already in storage, carried through future writes untouched. */
+  preservedTemplates: unknown
   /** History held by the legacy `wt.v1` key, if that key parsed. */
   legacyHistory: HistorySlice | null
   /** `wt.v1` parsed and its active data is saved under the split key, so the key may go once history is safe. */
@@ -67,36 +69,41 @@ function bootActive(): ActiveBoot {
   const rawActive = lsParse(ACTIVE_KEY)
   // Only a well-formed slice may win over wt.v1; anything else is re-migrated.
   const savedActive =
-    isObj(rawActive) && isObj(rawActive.settings) && Array.isArray(rawActive.templates) && rawActive.templates.every(isObj)
+    isObj(rawActive) && isObj(rawActive.settings)
       ? (rawActive as unknown as ActiveSlice)
       : null
-  const fromSaved = (s: ActiveSlice): ActiveSlice => ({
+  const fromSaved = (s: ActiveSlice) => ({
     active: s.active ?? null,
-    templates: s.templates ?? [],
     settings: { ...DEFAULT_SETTINGS, ...s.settings },
   })
   if (!isObj(legacy)) {
     const p = (isObj(rawActive) ? rawActive : {}) as Partial<ActiveSlice>
+    const settings = isObj(p.settings) ? { ...DEFAULT_SETTINGS, ...p.settings } : { ...DEFAULT_SETTINGS }
     return {
-      activeSlice: { active: p.active ?? null, templates: p.templates ?? [], settings: { ...DEFAULT_SETTINGS, ...p.settings } },
+      activeSlice: { active: p.active ?? null, settings },
+      preservedTemplates: p.templates,
       legacyHistory: null,
       legacyRemovable: false,
     }
   }
-  const p = legacy as Partial<Stored>
-  const fromLegacy: ActiveSlice = {
+  const p = legacy as Partial<Stored & { templates?: unknown }>
+  const fromLegacy = {
     active: p.active ?? null,
-    templates: p.templates ?? [],
-    settings: { ...DEFAULT_SETTINGS, ...p.settings },
+    settings: isObj(p.settings) ? { ...DEFAULT_SETTINGS, ...p.settings } : { ...DEFAULT_SETTINGS },
   }
   // An already-saved split slice holds newer data than wt.v1 (a failed or retried migration): keep it.
-  const a: ActiveSlice = savedActive
+  const a = savedActive
     ? { ...fromSaved(savedActive), active: 'active' in savedActive ? (savedActive.active ?? null) : fromLegacy.active }
     : fromLegacy
+  const preservedTemplates = savedActive && 'templates' in savedActive ? savedActive.templates : p.templates
   // Rewrite the active slice if it was missing or lacked `active`, so a recovered legacy workout persists.
-  if (!savedActive || !('active' in savedActive)) trySave(ACTIVE_KEY, a)
+  if (!savedActive || !('active' in savedActive)) {
+    const toWrite: ActiveSlice = preservedTemplates !== undefined ? { ...a, templates: preservedTemplates } : a
+    trySave(ACTIVE_KEY, toWrite)
+  }
   return {
     activeSlice: a,
+    preservedTemplates,
     legacyHistory: {
       workouts: Array.isArray(p.workouts) ? (p.workouts.filter(isObj) as unknown as Workout[]) : [],
       mesocycles: Array.isArray(p.mesocycles) ? (p.mesocycles.filter(isObj) as unknown as Mesocycle[]) : [],
@@ -106,6 +113,7 @@ function bootActive(): ActiveBoot {
 }
 
 const boot = bootActive()
+const preservedTemplates: unknown = boot.preservedTemplates
 let state: Stored = { ...boot.activeSlice, workouts: [], mesocycles: [] }
 const listeners = new Set<() => void>()
 
@@ -134,8 +142,10 @@ function trySave(key: string, value: unknown) {
 }
 
 function saveActive() {
-  const { active, templates, settings } = state
-  trySave(ACTIVE_KEY, { active, templates, settings } satisfies ActiveSlice)
+  const { active, settings } = state
+  const slice: ActiveSlice =
+    preservedTemplates !== undefined ? { active, settings, templates: preservedTemplates } : { active, settings }
+  trySave(ACTIVE_KEY, slice)
 }
 
 /** True while a unit conversion is rewriting history and the active workout. Edits to either made in
@@ -359,11 +369,6 @@ export function getState(): Stored {
 
 export function setSettings(settings: Settings) {
   state = { ...state, settings }
-  emit({ active: true })
-}
-
-export function setTemplates(templates: Template[]) {
-  state = { ...state, templates }
   emit({ active: true })
 }
 

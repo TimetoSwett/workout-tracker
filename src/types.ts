@@ -151,17 +151,6 @@ export interface Mesocycle {
   goal?: string
 }
 
-export interface TemplateExercise {
-  name: string
-  sets: number
-}
-
-export interface Template {
-  id: string
-  name: string
-  exercises: TemplateExercise[]
-}
-
 export type AIProvider = 'anthropic' | 'openai'
 
 export interface AISettings {

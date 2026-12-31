@@ -1,4 +1,4 @@
-import type { Mesocycle, MesoPriority, MesoTemplateDay, Template, Workout } from './types'
+import type { Mesocycle, MesoPriority, MesoTemplateDay, Workout } from './types'
 import { EXERCISE_PRESETS, MUSCLE_GROUPS } from './types'
 
 const VALID_UNITS = new Set(['lbs', 'kg'])
@@ -208,13 +208,11 @@ export function replyWithoutMesoJson(text: string, replacement: string): string 
 }
 
 /** Every exercise name the app already knows about: built-in presets plus anything the
- *  user has logged, saved in a template, or used in a past mesocycle. Mirrors the set
- *  `ExercisePicker` offers, so a coach-generated draft is judged against the same list
- *  the user would pick from by hand. */
-export function collectKnownExerciseNames(workouts: Workout[], templates: Template[], mesocycles: Mesocycle[]): Set<string> {
+ *  user has logged or used in a past mesocycle. Mirrors the set `ExercisePicker` offers,
+ *  so a coach-generated draft is judged against the same list the user would pick from by hand. */
+export function collectKnownExerciseNames(workouts: Workout[], mesocycles: Mesocycle[]): Set<string> {
   const names = new Set<string>(EXERCISE_PRESETS)
   for (const w of workouts) for (const ex of w.exercises) names.add(ex.name)
-  for (const t of templates) for (const ex of t.exercises) names.add(ex.name)
   for (const m of mesocycles) for (const d of m.days) for (const ex of d.exercises) names.add(ex.name)
   return names
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks'
 import type { Workout } from '../types'
-import { getState, setSettings, setTemplates, uid, useStore } from '../store'
+import { getState, setSettings, useStore } from '../store'
 import { getStorageError, setWorkouts } from '../store'
 import { sync } from '../sync'
 import { dropboxConfigured } from '../dropbox'
@@ -66,7 +66,7 @@ function RatingLines({ w, overrides }: { w: Workout; overrides: Record<number, s
 }
 
 export function HistoryView() {
-  const { workouts, settings, templates } = useStore()
+  const { workouts, settings } = useStore()
   const [openId, setOpenId] = useState<string | null>(null)
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [showAllPrs, setShowAllPrs] = useState(false)
@@ -127,15 +127,6 @@ export function HistoryView() {
     // Tombstone rather than remove, so the delete propagates through sync.
     setWorkouts(getState().workouts.map((w) => (w.id === id ? { ...w, deleted: true, updatedAt: Date.now() } : w)))
     if (dropboxConfigured(settings)) sync()
-  }
-
-  function saveAsTemplate(w: Workout) {
-    const name = prompt('Template name', w.name ?? '')?.trim()
-    if (!name) return
-    setTemplates([
-      ...templates,
-      { id: uid(), name, exercises: w.exercises.map((ex) => ({ name: ex.name, sets: ex.sets.length })) },
-    ])
   }
 
   if (!workouts.some(isScoringWorkout)) {
@@ -243,11 +234,6 @@ export function HistoryView() {
               ))}
               <RatingLines w={w} overrides={settings.muscleGroupNames} />
               <div class="detail-actions">
-                {w.status !== 'skipped' && (
-                  <button class="btn small ghost" onClick={() => saveAsTemplate(w)}>
-                    Save as template
-                  </button>
-                )}
                 <button class="btn small danger" onClick={() => deleteWorkout(w.id)}>
                   Delete
                 </button>
