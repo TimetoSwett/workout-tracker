@@ -1,4 +1,4 @@
-import type { Mesocycle, MesoTemplateExercise, Workout } from './types'
+import type { LoggedExercise, Mesocycle, MesoTemplateExercise, Workout } from './types'
 import { deloadWeekOf, mesoPosition } from './mesoEngine'
 import { isCompletedSet, isScoringWorkout } from './records'
 import { splitTopSet, topSetIndex, type TopTarget } from './topSet'
@@ -10,6 +10,23 @@ export interface TargetGuess {
   /** The heavy opener to suggest before the work sets, when the last session had one. */
   top?: TopTarget | null
 }
+
+/** A Coach adjustment parsed from the AI coach reply. Always carries a one-line Coach note. */
+export interface CoachGuess {
+  name: string
+  weight: number | null
+  reps: number | null
+  note: string
+}
+
+/** Device-local Coach adjustment stored separately from the Baseline target. */
+export interface CoachAdjustment {
+  weight: number | null
+  reps: number | null
+  note: string
+}
+
+export const MAX_COACH_NOTE_LENGTH = 120
 
 /** A guess as the plan engine reads it. `top` is always worked out live from history. */
 export type GuessForPlan = { weight: number | null; reps: number | null; top?: TopTarget | null }
@@ -177,9 +194,9 @@ export function guessesToMap(guesses: TargetGuess[]): Record<string, TargetGuess
   return map
 }
 
-/** Stored guesses win. A live guess fills any exercise the coach has not set yet.
- *  The top set always comes from the live guess: stored guesses predate it, and the coach
- *  only sets work weights. */
+/** Stored baseline targets win over a live guess only when present; live fills any gap.
+ *  The top set always comes from the live guess: stored baselines predate it, and the
+ *  coach only sets work weights. */
 export function mergeGuesses(live: TargetGuess[], stored: Record<string, { weight: number | null; reps: number | null }>): Record<string, GuessForPlan> {
   const map: Record<string, GuessForPlan> = {}
   for (const g of live) map[norm(g.name)] = { weight: g.weight, reps: g.reps, top: g.top ?? null }
@@ -187,13 +204,100 @@ export function mergeGuesses(live: TargetGuess[], stored: Record<string, { weigh
   return map
 }
 
+/** True when `adj` actually changes weight or reps compared to `baseline`. */
+export function isEffectiveAdjustment(
+  adj: Pick<CoachAdjustment, 'weight' | 'reps'>,
+  baseline: { weight: number | null; reps: number | null } | null | undefined,
+): boolean {
+  const weight = adj.weight ?? baseline?.weight ?? null
+  const reps = adj.reps ?? baseline?.reps ?? null
+  if (weight == null && reps == null) return false
+  if (!baseline) return true
+  return weight !== baseline.weight || reps !== baseline.reps
+}
+
+/** Keeps only Coach adjustments that actually change the Baseline target. */
+export function filterChangedAdjustments(
+  adjustments: CoachGuess[],
+  baselines: Record<string, { weight: number | null; reps: number | null }>,
+): CoachGuess[] {
+  return adjustments.filter((adj) => isEffectiveAdjustment(adj, baselines[norm(adj.name)]))
+}
+
+/** Layers Coach adjustments on top of Baseline targets without mutating the baseline layer.
+ *  Top sets always stay from the baseline; no-op adjustments are ignored. */
+export function applyCoachAdjustments(
+  baselines: Record<string, GuessForPlan>,
+  adjustments: Record<string, CoachAdjustment>,
+): Record<string, GuessForPlan> {
+  const map: Record<string, GuessForPlan> = { ...baselines }
+  for (const [key, adj] of Object.entries(adjustments)) {
+    const base = map[key]
+    if (!isEffectiveAdjustment(adj, base)) continue
+    map[key] = {
+      weight: adj.weight ?? base?.weight ?? null,
+      reps: adj.reps ?? base?.reps ?? null,
+      top: base?.top ?? null,
+    }
+  }
+  return map
+}
+
+/** The Coach adjustment currently reflected on `ex`'s work-set targets, or null if none applies.
+ *  Skipped exercises and exercises with no matching work-set target (e.g. Quick workouts) never show a dot. */
+export function activeCoachAdjustment(
+  ex: Pick<LoggedExercise, 'skipReason' | 'sets'>,
+  baseline: { weight: number | null; reps: number | null } | null | undefined,
+  adj: CoachAdjustment | null | undefined,
+): CoachAdjustment | null {
+  if (!adj || ex.skipReason) return null
+  if (!isEffectiveAdjustment(adj, baseline)) return null
+  const expectedWeight = adj.weight ?? baseline?.weight ?? null
+  const expectedReps = adj.reps ?? baseline?.reps ?? null
+  const hasAdjustedWorkSet = ex.sets.some(
+    (s) =>
+      s.kind !== 'top' &&
+      (s.weightTarget != null || s.repsTarget != null) &&
+      (s.weightTarget ?? null) === expectedWeight &&
+      (s.repsTarget ?? null) === expectedReps,
+  )
+  return hasAdjustedWorkSet ? adj : null
+}
+
+/** Reverts an exercise's untouched work sets back to its Baseline target after Undo.
+ *  Top sets and sets already typed or completed are left untouched. */
+export function revertExerciseToBaseline(
+  ex: LoggedExercise,
+  baseline: { weight: number | null; reps: number | null } | null | undefined,
+): LoggedExercise {
+  const hasBaseline = baseline != null && (baseline.weight != null || baseline.reps != null)
+  return {
+    ...ex,
+    sets: ex.sets.map((s) => {
+      if (s.kind === 'top' || s.done || s.weight != null || s.reps != null) return s
+      if (hasBaseline) return { ...s, weightTarget: baseline.weight, repsTarget: baseline.reps }
+      const { weightTarget: _w, repsTarget: _r, ...rest } = s
+      return rest
+    }),
+  }
+}
+
+function cleanCoachNote(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const text = raw.replace(/\s+/g, ' ').trim()
+  if (!text) return null
+  if (text.length <= MAX_COACH_NOTE_LENGTH) return text
+  return `${text.slice(0, MAX_COACH_NOTE_LENGTH - 1).trimEnd()}…`
+}
+
 function lastWeightOf(workouts: Workout[], name: string): number | null {
   return lastPerformed(workouts, name)?.weight ?? null
 }
 
-/** Keeps a coach reply only when it names a real plan exercise and stays close to
- *  the weight already logged for that same exercise. No history means no invented weight. */
-export function acceptCoachGuesses(reply: string, plan: { name: string }[], workouts: Workout[]): TargetGuess[] {
+/** Keeps a coach reply only when it names a real plan exercise, stays close to
+ *  the weight already logged for that same exercise, and carries a non-empty one-line
+ *  Coach note (trimmed and capped at 120 characters). No history means no invented weight. */
+export function acceptCoachGuesses(reply: string, plan: { name: string }[], workouts: Workout[]): CoachGuess[] {
   const fenced = reply.match(/```(?:json)?\s*([\s\S]*?)```/i)
   const raw = fenced ? fenced[1] : reply
   const start = raw.indexOf('[')
@@ -206,11 +310,13 @@ export function acceptCoachGuesses(reply: string, plan: { name: string }[], work
     return []
   }
   if (!Array.isArray(parsed)) return []
-  const guesses: TargetGuess[] = []
+  const guesses: CoachGuess[] = []
   for (const item of parsed) {
     if (!item || typeof item !== 'object') continue
-    const rec = item as { name?: unknown; weight?: unknown; reps?: unknown }
+    const rec = item as { name?: unknown; weight?: unknown; reps?: unknown; note?: unknown }
     if (typeof rec.name !== 'string') continue
+    const note = cleanCoachNote(rec.note)
+    if (!note) continue
     const planned = plan.find((ex) => norm(ex.name) === norm(rec.name as string))
     if (!planned) continue
     const known = lastWeightOf(workouts, planned.name)
@@ -222,13 +328,19 @@ export function acceptCoachGuesses(reply: string, plan: { name: string }[], work
     let reps: number | null = null
     if (typeof rec.reps === 'number' && Number.isInteger(rec.reps) && rec.reps >= 1 && rec.reps <= 50) reps = rec.reps
     if (weight == null && reps == null) continue
-    guesses.push({ name: planned.name, weight, reps })
+    guesses.push({ name: planned.name, weight, reps, note })
   }
   return guesses
 }
 
 /** Compact text for the silent finish call. History is the last few sessions only. */
-export function coachGuessBrief(workouts: Workout[], finished: Workout, plan: MesoTemplateExercise[], unit: string): string {
+export function coachGuessBrief(
+  workouts: Workout[],
+  finished: Workout,
+  plan: MesoTemplateExercise[],
+  unit: string,
+  baselines?: TargetGuess[],
+): string {
   const lines: string[] = [`Unit: ${unit}`, '', 'FINISHED']
   for (const ex of finished.exercises) {
     if (ex.skipReason) continue
@@ -241,6 +353,7 @@ export function coachGuessBrief(workouts: Workout[], finished: Workout, plan: Me
     if (sets) lines.push(`${ex.name}: ${sets}`)
   }
   lines.push('', 'HISTORY')
+  const baselineByKey = new Map((baselines ?? []).map((b) => [norm(b.name), b]))
   const scoring = workouts.filter((w) => isScoringWorkout(w) && w.id !== finished.id)
   for (const ex of plan) {
     const key = norm(ex.name)
@@ -254,7 +367,9 @@ export function coachGuessBrief(workouts: Workout[], finished: Workout, plan: Me
       if (sessions.length === 3) break
     }
     const range = ex.repTarget ? `${ex.sets}x${ex.repTarget[0]}-${ex.repTarget[1]}` : `${ex.sets} sets`
-    lines.push(`${ex.name} | ${range}${sessions.length ? ` | ${sessions.join('; ')}` : ' | no history'}`)
+    const b = baselineByKey.get(key)
+    const baseText = b && (b.weight != null || b.reps != null) ? ` | baseline ${b.weight ?? '?'}x${b.reps ?? '?'}` : ''
+    lines.push(`${ex.name} | ${range}${baseText}${sessions.length ? ` | ${sessions.join('; ')}` : ' | no history'}`)
   }
   return lines.join('\n')
 }

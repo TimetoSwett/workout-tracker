@@ -340,6 +340,54 @@ button {
   overflow-wrap: anywhere;
 }
 
+.coach-dot-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.coach-dot-btn.open {
+  background: var(--card-2);
+}
+
+.coach-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.coach-note-box {
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.coach-note-text {
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.coach-note-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .text-btn {
   background: var(--card-2);
   border: 1px solid var(--border);
