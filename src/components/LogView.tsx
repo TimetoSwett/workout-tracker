@@ -3,6 +3,7 @@ import type { ActiveWorkout, LoggedExercise, LoggedSet, Mesocycle, Workout } fro
 import { ConversionInProgressError, finishWorkout, getState, saveMesocycle, setActive as storeSetActive, uid, upsertMesocycle, upsertWorkout, useStore } from '../store'
 import { DEFAULT_QUICK_WORKOUT_NAME, isQuickWorkout, startQuickWorkout } from '../quickWorkout'
 import { dismissDeloadWarning, earlyDeloadWarning, isDeloadWarningDismissed, scheduleEarlyDeload } from '../deloadWarning'
+import { dismissMesoReview, isMesoDone, isMesoReviewDismissed, recordEarlyDeloadTaken } from '../mesoReview'
 import { swapInPlan } from '../planSwap'
 import { sync } from '../sync'
 import { dropboxConfigured } from '../dropbox'
@@ -61,7 +62,7 @@ function restDoneStatus(o: AlertOutcome): string {
   return 'Rest done 💪 — no sound or buzz on this device'
 }
 
-export function LogView() {
+export function LogView({ onReviewMeso }: { onReviewMeso?: () => void } = {}) {
   const { active, settings, workouts, mesocycles } = useStore()
   const [picker, setPicker] = useState<'add' | number | null>(null)
   const [historyId, setHistoryId] = useState<string | null>(null)
@@ -81,6 +82,7 @@ export function LogView() {
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [confirmDeloadWeek, setConfirmDeloadWeek] = useState<number | null>(null)
   const [deloadDismissRev, setDeloadDismissRev] = useState(0)
+  const [reviewDismissRev, setReviewDismissRev] = useState(0)
   const [checkinDismissed, setCheckinDismissed] = useState<Record<string, true>>({})
   const [checkinOpen, setCheckinOpen] = useState<string | null>(null)
   const [coachNoteOpen, setCoachNoteOpen] = useState<string | null>(null)
@@ -545,12 +547,41 @@ export function LogView() {
 
   if (!active) {
     void deloadDismissRev
+    void reviewDismissRev
     const deloadWarning = activeMeso ? earlyDeloadWarning(activeMeso, workouts) : null
     const showDeloadWarning =
       activeMeso != null && deloadWarning != null && !isDeloadWarningDismissed(activeMeso.id, deloadWarning.currentWeek)
+    const showMesoReview =
+      activeMeso != null && isMesoDone(activeMeso, workouts) && !isMesoReviewDismissed(activeMeso.id)
     return (
       <div class="view cols">
         <h1>Ready to train?</h1>
+        {showMesoReview && activeMeso && (
+          <div class="card meso-review-card" role="region" aria-label="Meso review">
+            <p class="deload-warning-text">
+              {activeMeso.name} is done. Review it with the coach?
+            </p>
+            <div class="btn-row">
+              <button
+                class="btn small primary"
+                type="button"
+                onClick={() => onReviewMeso?.()}
+              >
+                Review with coach
+              </button>
+              <button
+                class="btn small ghost"
+                type="button"
+                onClick={() => {
+                  dismissMesoReview(activeMeso.id)
+                  setReviewDismissRev((n) => n + 1)
+                }}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
         {activeMeso && (
           <div class="card">
             <h3>{activeMeso.name}</h3>
@@ -656,6 +687,10 @@ export function LogView() {
                   class="btn primary"
                   type="button"
                   onClick={() => {
+                    recordEarlyDeloadTaken(activeMeso.id, {
+                      fromWeeksPlanned: activeMeso.weeksPlanned,
+                      deloadWeek: confirmDeloadWeek + 1,
+                    })
                     upsertMesocycle(scheduleEarlyDeload(activeMeso, confirmDeloadWeek, Date.now()))
                     setConfirmDeloadWeek(null)
                     showToast(`Deload moved to Week ${confirmDeloadWeek + 2}`)
