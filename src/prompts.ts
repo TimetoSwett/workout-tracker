@@ -233,6 +233,32 @@ Treat strength and hypertrophy as equal priorities and recommend what the log sh
   }
 }
 
+const MESO_GOAL_BLOCKS: Record<'strength' | 'hypertrophy', string> = {
+  strength: `This block trains for strength: heavy work sets at low reps on each day's main lift (the first exercise), with the rest of the day as supporting volume.
+Judge the main lifts by load and estimated 1RM trend, %1RM and RPE/RIR; there are no top sets in a strength block, because the work sets are already heavy.
+Keep accessory volume near maintenance so fatigue goes to the main lifts. Fewer, heavier sets are the design, not detraining.`,
+  hypertrophy: `This block trains for muscle growth.
+Judge volume against research-backed landmarks (roughly 10-20 hard sets per muscle group per week), emphasize proximity to failure in effective rep ranges (5-30 reps per set), progression via added volume or load, weak-point prioritization, and exercise variety.
+A top set is a heavy warm-up that keeps strength up; it is not hypertrophy work. Strength gains matter mainly as evidence of progressive overload.`,
+}
+
+/** The running Mesocycle (active, not imported), if any. Its Meso goal sets the coaching focus. */
+export function runningMeso(mesocycles: Mesocycle[] | undefined): Mesocycle | null {
+  return mesocycles?.find((m) => m.status === 'active' && !m.imported && !m.deleted) ?? null
+}
+
+/** The coaching focus: the running Mesocycle's Meso goal, or the philosophy setting when no
+ *  Mesocycle is running (GLOSSARY: Meso goal replaces the philosophy). */
+export function coachFocusBlock(philosophy: Philosophy, meso: Mesocycle | null, planning = false): string {
+  if (!meso) return `# COACHING PHILOSOPHY: ${PHILOSOPHY_LABELS[philosophy].toUpperCase()}\n${philosophyBlock(philosophy)}`
+  const goal = mesoGoalType(meso)
+  const head = `# COACHING FOCUS: ${goal.toUpperCase()} BLOCK (current Mesocycle "${meso.name}")${meso.goal ? `\nBlock intent: ${meso.goal}` : ''}`
+  const next = planning
+    ? `\nThat is the current block. The next block's goal type (strength or hypertrophy) is decided with the user, not carried over by default.`
+    : ''
+  return `${head}\n${MESO_GOAL_BLOCKS[goal]}${next}`
+}
+
 const RECOVERY_BLOCK = `# RECOVERY MONITORING (always apply)
 - Look for performance declining on comparable exercises over 2+ consecutive weeks, reps stagnating at loads that previously progressed, long streaks of training days without rest days, and sudden volume spikes after lighter periods
 - When the data supports it, recommend specific rest days, a light week, or a deload — and cite the exact workouts and numbers that triggered the call
@@ -282,11 +308,11 @@ export function coachSystem(
   settings: Settings,
   metrics?: DailyMetric[],
   memory?: CoachMemory | null | undefined,
+  mesocycles?: Mesocycle[],
 ): string {
   return `${COACH_PERSONA}
 
-# COACHING PHILOSOPHY: ${PHILOSOPHY_LABELS[philosophy].toUpperCase()}
-${philosophyBlock(philosophy)}
+${coachFocusBlock(philosophy, runningMeso(mesocycles))}
 
 ${RECOVERY_BLOCK}
 ${profileBlock(profile, settings)}${nutritionBlock(settings.goal, profile, settings)}${metrics ? compileMetrics(metrics, settings) : ''}${memoryBlock(memory ?? null)}${notesBlock(settings.coachNotes)}
@@ -506,8 +532,7 @@ export function mesoPlanSystem(
   return `${MESO_PLAN_PERSONA}
 ${muscleGroupsBlock(settings)}
 
-# COACHING PHILOSOPHY: ${PHILOSOPHY_LABELS[philosophy].toUpperCase()}
-${philosophyBlock(philosophy)}
+${coachFocusBlock(philosophy, runningMeso(mesocycles), true)}
 ${profileBlock(profile, settings)}${metrics ? compileMetrics(metrics, settings) : ''}${compileMesocycles(mesocycles, settings)}${memoryBlock(memory ?? null)}${notesBlock(settings.coachNotes)}${reviewSection}
 
 # WHAT TO DO

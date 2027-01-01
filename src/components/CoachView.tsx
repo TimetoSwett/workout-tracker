@@ -13,6 +13,7 @@ import {
   compileHistorySummary,
   compileWorkouts,
   mesoPlanSystem,
+  runningMeso,
 } from '../prompts'
 import { buildMesoDraft, collectKnownExerciseNames, parseMesoDraftJson, replyWithoutMesoJson, tryParseMesoDraft, withUsableSchedule } from '../mesoDraft'
 import { buildMesoReviewBrief, getEarlyDeloadRecord, isMesoDone } from '../mesoReview'
@@ -21,6 +22,7 @@ import { deleteThread, getMemory, getThreads, setMemory, subscribeCoach, syncCoa
 import { getMetrics } from '../metricsStore'
 import { coachEmptyMessage, coachWindow, type CoachWindow } from '../coachWindow'
 import { MesoDraftReview } from './MesoDraftReview'
+import { MESO_GOAL_LABELS, mesoGoalType } from '../mesoGoal'
 import { LogCheck } from './LogCheck'
 
 export type CoachIntent = 'plan-meso' | 'review-meso'
@@ -56,6 +58,10 @@ interface Props {
 
 export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = {}) {
   const { workouts, settings, mesocycles } = useStore()
+  const running = runningMeso(mesocycles)
+  /** What the coach is steering by: the running meso's goal, else the thread's philosophy. */
+  const focusLabel = (p: Philosophy) =>
+    running ? `${MESO_GOAL_LABELS[mesoGoalType(running)]} block` : `philosophy ${PHILOSOPHY_LABELS[p]}`
   const [, force] = useState(0)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [input, setInput] = useState('')
@@ -177,7 +183,7 @@ export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = 
         dataBlock(thread)
       )
     }
-    return coachSystem(thread.philosophy, settings.profile, settings, getMetrics(), memory) + dataBlock(thread)
+    return coachSystem(thread.philosophy, settings.profile, settings, getMetrics(), memory, mesocycles) + dataBlock(thread)
   }
 
   /** Builds the draft mesocycle in memory without saving or starting it. Nothing enters
@@ -484,7 +490,7 @@ export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = 
           <div class="chat-label">Conversation</div>
           <div class="muted small" style={{ marginBottom: 6 }}>
             {active.title}
-            {active.mode === 'meso-plan' ? ' · meso planning' : ` · philosophy ${PHILOSOPHY_LABELS[active.philosophy]}`}
+            {active.mode === 'meso-plan' ? ' · meso planning' : ` · ${focusLabel(active.philosophy)}`}
           </div>
           <div class="chat-body small muted">
             {active.messages.length} messages — data context: last {active.weeks}w attached to every
@@ -533,7 +539,7 @@ export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = 
                 <span class="template-name">{t.title}</span>
                 <span class="template-meta">
                   {new Date(t.updatedAt).toLocaleDateString()} · {t.messages.length} messages ·{' '}
-                  {PHILOSOPHY_LABELS[t.philosophy]}
+                  {focusLabel(t.philosophy)}
                 </span>
               </button>
             ))}
@@ -604,7 +610,7 @@ export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = 
           <div class="card">
             <h3>Philosophy & goal</h3>
             <div class="setting-row">
-              <span>Philosophy</span>
+              <span>{running ? 'Philosophy (used when no meso is running)' : 'Philosophy'}</span>
               <select
                 class="select-input"
                 value={settings.philosophy}
