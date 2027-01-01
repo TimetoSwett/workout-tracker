@@ -5,10 +5,18 @@ export const SKIP_REASONS = ['Low energy', 'Still sore', 'No time', 'Other'] as 
 
 export function SkipReasonDialog({
   title,
+  prompt = 'Why are you skipping?',
+  items,
+  confirmLabel = 'Skip',
+  cancelLabel = 'Cancel',
   onChoose,
   onCancel,
 }: {
   title: string
+  prompt?: string
+  items?: string[]
+  confirmLabel?: string
+  cancelLabel?: string
   onChoose: (reason: string) => void
   onCancel: () => void
 }) {
@@ -19,7 +27,14 @@ export function SkipReasonDialog({
     <div class="modal-backdrop" onClick={onCancel}>
       <div class="modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <h3>{title}</h3>
-        <p class="muted small">Why are you skipping?</p>
+        {items && items.length > 0 && (
+          <ul class="skip-items">
+            {items.map((name, i) => (
+              <li key={`${name}-${i}`}>{name}</li>
+            ))}
+          </ul>
+        )}
+        <p class="muted small">{prompt}</p>
         <div class="reason-list">
           {SKIP_REASONS.map((reason) => (
             <button
@@ -44,12 +59,12 @@ export function SkipReasonDialog({
               onInput={(e) => setText((e.target as HTMLInputElement).value)}
             />
             <button class="btn primary wide" type="button" onClick={() => onChoose(skipReasonText('Other', text))}>
-              Skip
+              {confirmLabel}
             </button>
           </>
         )}
         <button class="btn ghost wide" type="button" onClick={onCancel}>
-          Cancel
+          {cancelLabel}
         </button>
       </div>
     </div>

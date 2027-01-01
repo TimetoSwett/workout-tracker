@@ -739,6 +739,16 @@ button {
   margin: 8px 0;
 }
 
+.skip-items {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 0.95rem;
+}
+
+.skip-items li {
+  margin: 2px 0;
+}
+
 .exercise-feel {
   margin-top: 10px;
 }

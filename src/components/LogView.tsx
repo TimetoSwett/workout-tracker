@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ActiveWorkout, LoggedExercise, LoggedSet, Workout } from '../types'
 import { ConversionInProgressError, finishWorkout, getState, saveMesocycle, setActive as storeSetActive, uid, upsertWorkout, useStore } from '../store'
-import { DEFAULT_QUICK_WORKOUT_NAME, isQuickWorkout, quickWorkoutTitle, startQuickWorkout } from '../quickWorkout'
+import { DEFAULT_QUICK_WORKOUT_NAME, isQuickWorkout, startQuickWorkout } from '../quickWorkout'
 import { swapInPlan } from '../planSwap'
 import { sync } from '../sync'
 import { dropboxConfigured } from '../dropbox'
@@ -18,7 +18,7 @@ import {
   type CheckinPhase,
 } from '../checkin'
 import { Checkin } from './Checkin'
-import { skipExercise, unskipExercise } from '../skipExercise'
+import { emptyPlannedExercises, prepareWorkoutForFinish, skipExercise, unskipExercise } from '../skipExercise'
 import { SkipReasonDialog } from './SkipReason'
 import { ExercisePicker, emptyExercise } from './ExercisePicker'
 import { LogCalendar } from './LogCalendar'
@@ -50,7 +50,7 @@ export function LogView() {
   const { active, settings, workouts, mesocycles } = useStore()
   const [picker, setPicker] = useState<'add' | number | null>(null)
   const [historyId, setHistoryId] = useState<string | null>(null)
-  const [skipPrompt, setSkipPrompt] = useState<null | { kind: 'day' } | { kind: 'exercise'; id: string }>(null)
+  const [skipPrompt, setSkipPrompt] = useState<null | { kind: 'day' } | { kind: 'exercise'; id: string } | { kind: 'finish' }>(null)
   const weightBefore = useRef<number | null>(null)
   // Text being typed in a weight field, keyed by exercise and set, so "12." survives until the next digit.
   const [drafts, setDrafts] = useState<Record<string, string>>({})
@@ -297,8 +297,7 @@ export function LogView() {
     setWeightAsk(null)
   }
 
-  async function saveFinished(base: ActiveWorkout) {
-    const finished: Workout = { ...base, endedAt: Date.now(), updatedAt: Date.now() }
+  async function saveFinished(finished: Workout) {
     // The active workout is cleared only after the history write is committed; on failure it stays.
     const err = await finishWorkout(finished)
     if (err) {
@@ -306,8 +305,9 @@ export function LogView() {
       return
     }
     setConfirmDiscard(false)
-    showToast('Workout saved ✓')
+    showToast(finished.status === 'skipped' ? 'Day skipped' : 'Workout saved ✓')
     if (dropboxConfigured(settings)) sync()
+    if (finished.status === 'skipped') return
     const state = getState()
     const meso = finished.mesoId ? (state.mesocycles.find((m) => m.id === finished.mesoId && !m.deleted) ?? null) : null
     // A Quick workout has no meso, but its exercises still get next-time guesses.
@@ -316,26 +316,24 @@ export function LogView() {
     if (settings.ai?.apiKey) void refineGuesses(settings.ai, state.workouts, finished, meso, settings.units)
   }
 
-  function finish() {
-    if (!active) return
-    const trimmed: ActiveWorkout = {
-      ...active,
-      ...(isQuickWorkout(active) ? { name: quickWorkoutTitle(active.name) } : null),
-      exercises: active.exercises
-        .map((ex) =>
-          ex.skipReason
-            ? ex
-            : { ...ex, sets: ex.sets.filter((s) => (s.weight ?? 0) > 0 || (s.reps ?? 0) > 0) },
-        )
-        .filter((ex) => ex.skipReason || ex.sets.length > 0),
-    }
-    if (trimmed.exercises.length === 0) {
+  function commitFinish(base: ActiveWorkout, skipEmptyReason?: string) {
+    const finished = prepareWorkoutForFinish(base, Date.now(), skipEmptyReason)
+    if (!finished) {
       setActive(null)
       setConfirmDiscard(false)
       showToast('Nothing logged — workout discarded')
       return
     }
-    void saveFinished(trimmed)
+    void saveFinished(finished)
+  }
+
+  function finish() {
+    if (!active) return
+    if (emptyPlannedExercises(active).length > 0) {
+      setSkipPrompt({ kind: 'finish' })
+      return
+    }
+    commitFinish(active)
   }
 
   function skipMesoDay(reason: string) {
@@ -354,6 +352,11 @@ export function LogView() {
     if (!prompt) return
     if (prompt.kind === 'day') {
       skipMesoDay(reason)
+      return
+    }
+    if (prompt.kind === 'finish') {
+      const cur = getState().active
+      if (cur) commitFinish(cur, reason)
       return
     }
     patch((a) => ({
@@ -747,6 +750,22 @@ export function LogView() {
           onCancel={() => setSkipPrompt(null)}
         />
       )}
+      {skipPrompt?.kind === 'finish' && (() => {
+        const empty = emptyPlannedExercises(active)
+        if (empty.length === 0) return null
+        const single = empty.length === 1
+        return (
+          <SkipReasonDialog
+            title={single ? '1 exercise left empty' : `${empty.length} exercises left empty`}
+            items={empty.map((ex) => ex.name)}
+            prompt={single ? 'Pick a reason to skip it and finish, or go back.' : 'Pick one reason to skip them and finish, or go back.'}
+            confirmLabel={single ? 'Skip and finish' : 'Skip them and finish'}
+            cancelLabel="Go back"
+            onChoose={applySkip}
+            onCancel={() => setSkipPrompt(null)}
+          />
+        )
+      })()}
       {weightAsk && (
         <div class="modal-backdrop" onClick={() => setWeightAsk(null)}>
           <div class="modal" role="dialog" aria-modal="true" aria-label="Enter weight" onClick={(e) => e.stopPropagation()}>
