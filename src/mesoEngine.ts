@@ -3,6 +3,7 @@ import { MUSCLE_GROUPS } from './types'
 import { dateOf } from './dates'
 import { isScoringWorkout } from './records'
 import { splitTopSet, topTargetOf, type TopTarget } from './topSet'
+import { lastPrescribedSets, slotSetCount } from './setCount'
 
 export function muscleGroupName(id: number, overrides: Record<number, string> | undefined): string {
   return overrides?.[id] ?? MUSCLE_GROUPS.find((g) => g.id === id)?.name ?? `Muscle ${id}`
@@ -86,6 +87,7 @@ function nextTarget(
   tex: MesoTemplateExercise,
   sortedWorkouts: Workout[],
   isDeload: boolean,
+  prescribedLast: number,
 ): { weight: number | null; reps: number | null } {
   const { repTarget } = tex
   const targetReps = repTarget?.[1] ?? repTarget?.[0] ?? null
@@ -98,11 +100,12 @@ function nextTarget(
   const lastWeight = lastWeights.length ? Math.max(...lastWeights) : null
   if (lastWeight == null) return { weight: null, reps: targetReps }
   if (isDeload) return { weight: roundToPlate(lastWeight * DELOAD_FACTOR), reps: repTarget?.[0] ?? targetReps }
-  // Finishing a workout drops unlogged sets, so also require the planned set count:
-  // one logged set that hit its reps is not a completed prescription.
+  // Finishing a workout drops unlogged sets, so also require the set count prescribed that
+  // session (check-ins may have moved it off the plan): one logged set that hit its reps is
+  // not a completed prescription.
   const hitAll =
     targetReps != null &&
-    last.sets.length >= tex.sets &&
+    last.sets.length >= prescribedLast &&
     work.every((s) => s.status !== 'skipped' && (s.reps ?? 0) >= targetReps)
   return { weight: hitAll ? lastWeight + WEIGHT_INCREMENT : lastWeight, reps: targetReps }
 }
@@ -121,10 +124,11 @@ export function generateWorkoutExercises(
   if (!day) return []
   const relevant = allWorkouts.filter((w) => w.mesoId === meso.id && isScoringWorkout(w)).sort((a, b) => a.startedAt - b.startedAt)
   return day.exercises.map((tex) => {
-    const setCount = Math.max(1, tex.sets)
+    // Check-ins move the set count week to week; a deload keeps the plan's count.
+    const setCount = position.isDeload ? Math.max(1, tex.sets) : slotSetCount(meso, tex, relevant).next
     const fromPlan = position.isFirstWeek
       ? { weight: null as number | null, reps: null as number | null }
-      : nextTarget(tex, relevant, position.isDeload)
+      : nextTarget(tex, relevant, position.isDeload, lastPrescribedSets(meso, tex, relevant))
     const guess = guesses?.[tex.name.trim().toLowerCase()]
     const weight = guess?.weight ?? fromPlan.weight
     const reps = guess?.reps ?? fromPlan.reps
