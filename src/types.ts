@@ -8,6 +8,10 @@ export interface LoggedSet {
   /** 'top' marks a heavy warm-up before the work sets. It keeps strength up, can hold a
    *  record, and is left out of volume, hard-set counts and the work sets' targets. */
   kind?: 'top'
+  /** Mini-set rep counts for a Myo-rep match set (all at `weight`, matching `reps`).
+   *  Present (even as `[]` while logging) when marked as myo-match; never set together
+   *  with `kind: 'top'`, and an empty `[]` is stripped on Finish. */
+  myoReps?: number[]
 }
 
 export interface LoggedExercise {

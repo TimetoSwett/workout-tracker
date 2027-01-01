@@ -5,6 +5,7 @@ import { getStorageError, setWorkouts } from '../store'
 import { sync } from '../sync'
 import { dropboxConfigured } from '../dropbox'
 import { durationMin, setCount, volumeOf } from '../prompts'
+import { formatMyoSet } from '../myoMatch'
 import { exerciseFeelText, jointSorenessText, muscleFeedbackLines } from '../ratings'
 import { isScoringWorkout, liftRecords, type RecordSet } from '../records'
 import { dateOf, localDate } from '../dates'
@@ -224,7 +225,7 @@ export function HistoryView() {
                   <div class="detail-sets">
                     {ex.sets.map((s, i) => (
                       <span key={i} class="set-badge">
-                        {s.weight ?? '?'}×{s.reps ?? '?'}
+                        {formatMyoSet(s, settings.units) ?? `${s.weight ?? '?'}×${s.reps ?? '?'}`}
                       </span>
                     ))}
                   </div>
