@@ -42,6 +42,12 @@ export function myoProgress(s: Pick<LoggedSet, 'reps' | 'myoReps'>): MyoProgress
   return { target, done, remaining, matched: target > 0 && done >= target }
 }
 
+/** True when going from `before` to `after` is the mini-set that completes the match on a
+ *  checked-off activation set. That moment ends the myo-match set, so the normal rest starts. */
+export function completesMatch(before: Pick<LoggedSet, 'done' | 'reps' | 'myoReps'>, after: Pick<LoggedSet, 'reps' | 'myoReps'>): boolean {
+  return before.done === true && !myoProgress(before).matched && myoProgress(after).matched
+}
+
 /** Default reps for the next mini-set input: the reps still needed, capped at the
  *  activation reps. Null once matched (or before activation reps exist). */
 export function defaultMiniSetReps(s: Pick<LoggedSet, 'reps' | 'myoReps'>): number | null {

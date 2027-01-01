@@ -7,6 +7,7 @@ import type { ActiveWorkout, LoggedSet, Mesocycle, Workout } from '../src/types'
 const {
   addMiniSet,
   canMarkMyoMatch,
+  completesMatch,
   cleanMyoRepsForFinish,
   defaultMiniSetReps,
   formatMyoSet,
@@ -243,6 +244,17 @@ function main() {
       const [restored] = importWorkoutBackup(backup, to)
       assert.deepEqual(restored.exercises[0].sets[1].myoReps, [4, 4, 4], `backup ${from}->${to}: myoReps unchanged`)
     }
+  })
+
+  // 6. The mini-set that completes the match (and only that one) ends the set, so normal rest starts
+  check(() => {
+    const activation: LoggedSet = { weight: 50, reps: 12, done: true, myoReps: [4, 4] }
+    const matched = addMiniSet(activation, 4)
+    assert.equal(completesMatch(activation, matched), true, 'last mini-set completes the match')
+    assert.equal(completesMatch(activation, addMiniSet(activation, 2)), false, 'still short: no normal rest yet')
+    assert.equal(completesMatch(matched, addMiniSet(matched, 3)), false, 'going over after a match does not restart rest')
+    const notChecked: LoggedSet = { weight: 50, reps: 12, done: false, myoReps: [4, 4] }
+    assert.equal(completesMatch(notChecked, addMiniSet(notChecked, 4)), false, 'activation set not checked off')
   })
 
   console.log(`myoMatch: ${n} checks passed`)

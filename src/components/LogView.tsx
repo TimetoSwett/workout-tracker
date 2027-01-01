@@ -29,6 +29,7 @@ import {
   myoProgress,
   removeMiniSet,
   toggleMyoMatch,
+  completesMatch,
 } from '../myoMatch'
 import { SkipReasonDialog } from './SkipReason'
 import { ExercisePicker, emptyExercise } from './ExercisePicker'
@@ -294,11 +295,18 @@ export function LogView() {
     const reps = parseInt(raw, 10)
     if (!Number.isInteger(reps) || reps <= 0) return
     const updated = addMiniSet(s, reps)
+    // The mini-set that completes the match ends the myo-match set, so the normal rest
+    // between sets starts now (checking off the activation set held it back).
+    const justMatched = completesMatch(s, updated)
+    if (justMatched) armRestAlert()
     patch((a) => ({
       ...a,
       exercises: a.exercises.map((item, i) =>
         i !== exIdx ? item : { ...item, sets: item.sets.map((set, j) => (j === setIdx ? updated : set)) },
       ),
+      ...(justMatched
+        ? { restEndsAt: Date.now() + settings.restSeconds * 1000, restTotal: settings.restSeconds }
+        : null),
     }))
     setMiniDrafts((d) => {
       if (!(key in d)) return d
