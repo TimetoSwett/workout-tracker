@@ -355,6 +355,10 @@ button {
   line-height: 1.35;
 }
 
+.meso-review-card {
+  border-left: 3px solid var(--accent);
+}
+
 .exercise-name {
   font-weight: 600;
   flex: 1;

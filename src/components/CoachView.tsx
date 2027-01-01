@@ -15,7 +15,8 @@ import {
   mesoPlanSystem,
   runningMeso,
 } from '../prompts'
-import { buildMesoDraft, collectKnownExerciseNames, parseMesoDraftJson, planSavedText, replyWithoutMesoJson, tryParseMesoDraft, withUsableSchedule } from '../mesoDraft'
+import { buildMesoDraft, collectKnownExerciseNames, parseMesoDraftJson, replyWithoutMesoJson, tryParseMesoDraft, withUsableSchedule } from '../mesoDraft'
+import { buildMesoReviewBrief, getEarlyDeloadRecord, isMesoDone } from '../mesoReview'
 import { localDate } from '../dates'
 import { deleteThread, getMemory, getThreads, setMemory, subscribeCoach, syncCoach, upsertThread } from '../coachStore'
 import { getMetrics } from '../metricsStore'
@@ -24,7 +25,7 @@ import { MesoDraftReview } from './MesoDraftReview'
 import { MESO_GOAL_LABELS, mesoGoalType } from '../mesoGoal'
 import { LogCheck } from './LogCheck'
 
-export type CoachIntent = 'plan-meso'
+export type CoachIntent = 'plan-meso' | 'review-meso'
 
 type Win = CoachWindow
 const WINDOWS: { key: Win; label: string }[] = [
@@ -88,10 +89,12 @@ export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = 
   )
 
   useEffect(() => {
-    if (intent === 'plan-meso' && settings.ai?.apiKey) {
-      planMeso()
-      onIntentHandled?.()
+    if (!intent) return
+    if (settings.ai?.apiKey) {
+      if (intent === 'plan-meso') planMeso()
+      else if (intent === 'review-meso') reviewMeso()
     }
+    onIntentHandled?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intent])
 
@@ -166,26 +169,33 @@ export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = 
       : '\n\n# WORKOUT DATA\n\n' + compileWorkouts(ws, settings, mesocycles, workouts)
   }
 
+  function reviewBriefForActiveMeso(): string | null {
+    const activeMeso = mesocycles.find((m) => m.status === 'active' && !m.deleted && !m.imported) ?? null
+    if (!activeMeso || !isMesoDone(activeMeso, workouts)) return null
+    return buildMesoReviewBrief(activeMeso, workouts, settings, getEarlyDeloadRecord(activeMeso.id))
+  }
+
   function systemFor(thread: CoachThread): string {
     if (thread.mode === 'meso-plan') {
+      const reviewBrief = reviewBriefForActiveMeso()
       return (
-        mesoPlanSystem(thread.philosophy, settings.profile, settings, getMetrics(), memory, mesocycles) +
+        mesoPlanSystem(thread.philosophy, settings.profile, settings, getMetrics(), memory, mesocycles, reviewBrief) +
         dataBlock(thread)
       )
     }
     return coachSystem(thread.philosophy, settings.profile, settings, getMetrics(), memory, mesocycles) + dataBlock(thread)
   }
 
-  function commitCoachPlan(parsed: ReturnType<typeof parseMesoDraftJson>, existing?: Mesocycle) {
+  /** Builds the draft mesocycle in memory without saving or starting it. Nothing enters
+   *  the mesocycle store until Tucker approves it in `MesoDraftReview`. */
+  function prepareCoachDraft(parsed: ReturnType<typeof parseMesoDraftJson>, existing?: Mesocycle) {
     const known = collectKnownExerciseNames(workouts, mesocycles)
     const { meso, unmatchedExerciseNames } = buildMesoDraft(parsed, known)
     const scheduled = withUsableSchedule(meso, localDate())
-    const saved: Mesocycle = existing
+    const draft: Mesocycle = existing
       ? { ...scheduled, id: existing.id, createdAt: existing.createdAt, updatedAt: Date.now() }
       : scheduled
-    saveMesocycle(saved)
-    if (dropboxConfigured(settings)) void sync()
-    return { meso: saved, unmatched: unmatchedExerciseNames }
+    return { meso: draft, unmatched: unmatchedExerciseNames }
   }
 
   async function run(thread: CoachThread, history: CoachMessage[], userMsg: CoachMessage, isAnalysis: boolean) {
@@ -208,10 +218,13 @@ export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = 
       if (thread.mode === 'meso-plan') {
         const parsed = tryParseMesoDraft(reply)
         if (parsed) {
-          const saved = commitCoachPlan(parsed, thread.draftMeso)
-          content = replyWithoutMesoJson(reply, planSavedText(saved.meso))
-          draftMeso = saved.meso
-          draftUnmatchedExercises = saved.unmatched
+          const prepared = prepareCoachDraft(parsed, thread.draftMeso)
+          content = replyWithoutMesoJson(
+            reply,
+            `Draft “${prepared.meso.name}” is ready below. Review it and press Accept & save when you want to start it.`,
+          )
+          draftMeso = prepared.meso
+          draftUnmatchedExercises = prepared.unmatched
         }
       }
       const replyMsg: CoachMessage = { role: 'assistant', content, at: Date.now() }
@@ -317,8 +330,31 @@ export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = 
     void run(thread, [], msg, false)
   }
 
-  /** Turns the model's JSON into the active plan immediately. A later draft in this
-   *  same conversation updates that plan instead of adding another one. */
+  function reviewMeso() {
+    const activeMeso = mesocycles.find((m) => m.status === 'active' && !m.deleted && !m.imported) ?? null
+    const thread: CoachThread = {
+      id: uid(),
+      title: activeMeso ? `Meso review — ${activeMeso.name}` : 'Meso review',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      philosophy: settings.philosophy,
+      weeks: typeof win === 'number' ? win : 4,
+      ...(typeof win === 'string' ? { scope: win } : {}),
+      mode: 'meso-plan',
+      messages: [],
+    }
+    setActiveId(thread.id)
+    const msg: CoachMessage = {
+      role: 'user',
+      content: activeMeso
+        ? `I just finished ${activeMeso.name}. Sum up how the block went from the review brief and ask what I want to focus on next.`
+        : 'I just finished my mesocycle. Sum up how it went and ask what I want to focus on next.',
+      at: Date.now(),
+    }
+    void run(thread, [], msg, false)
+  }
+
+  /** Builds the draft mesocycle for review; nothing is saved or started until Tucker presses Accept. */
   async function generateDraft() {
     if (!ai || !active || active.mode !== 'meso-plan' || draftBusy) return
     setDraftBusy(true)
@@ -361,13 +397,13 @@ export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = 
     }
 
     function applyDraft(parsed: ReturnType<typeof parseMesoDraftJson>) {
-      const saved = commitCoachPlan(parsed, active?.draftMeso)
-      upsertThread({ ...active!, draftMeso: saved.meso, draftUnmatchedExercises: saved.unmatched, updatedAt: Date.now() })
+      const prepared = prepareCoachDraft(parsed, active?.draftMeso)
+      upsertThread({ ...active!, draftMeso: prepared.meso, draftUnmatchedExercises: prepared.unmatched, updatedAt: Date.now() })
       void syncCoach()
     }
   }
 
-  /** The plan is already saved. This writes edits from the review screen. */
+  /** Saves and activates the approved draft (retiring the finished meso). */
   function acceptDraft(meso: Mesocycle) {
     if (!active) return
     saveMesocycle(meso)

@@ -502,7 +502,22 @@ Rules:
   default) — don't list every muscle group.
 - Do not send this JSON unless the user sends exactly "${MESO_DRAFT_TRIGGER}".
   Never put a JSON object or a \`\`\`json block in a normal reply. Describe the plan
-  in plain text. The app saves it as a plan the user can start immediately.`
+  in plain text. The draft starts only after the user approves it.`
+
+const MESO_REVIEW_INSTRUCTIONS = `
+# MESO REVIEW
+The user just finished a Mesocycle. A factual review brief for that Mesocycle is
+included below. Base everything you say about how the block went on those numbers —
+do not invent sets, weights, or ratings.
+- In your first reply, briefly sum up how the block went (strength/rep progress,
+  weekly volume, check-in trends, skips, and any early deload) and ask what the user
+  wants to focus on for the next Mesocycle.
+- When you propose and draft the next Mesocycle, carry the brief's findings forward:
+  for example, add sets for lifts that stalled with repeated Easy workload ratings,
+  suggest a swap or load adjustment for lifts with repeated joint pain, trim volume
+  where exercises were still sore or rated Too much, and respect the chosen Meso goal
+  (strength vs hypertrophy).
+- Do not generate the JSON draft until the user agrees on the plan and sends the draft trigger.`
 
 export function mesoPlanSystem(
   philosophy: Philosophy,
@@ -511,12 +526,14 @@ export function mesoPlanSystem(
   metrics: DailyMetric[] | undefined,
   memory: CoachMemory | null | undefined,
   mesocycles: Mesocycle[],
+  reviewBrief?: string | null,
 ): string {
+  const reviewSection = reviewBrief ? `\n${MESO_REVIEW_INSTRUCTIONS}\n\n${reviewBrief}\n` : ''
   return `${MESO_PLAN_PERSONA}
 ${muscleGroupsBlock(settings)}
 
 ${coachFocusBlock(philosophy, runningMeso(mesocycles), true)}
-${profileBlock(profile, settings)}${metrics ? compileMetrics(metrics, settings) : ''}${compileMesocycles(mesocycles, settings)}${memoryBlock(memory ?? null)}${notesBlock(settings.coachNotes)}
+${profileBlock(profile, settings)}${metrics ? compileMetrics(metrics, settings) : ''}${compileMesocycles(mesocycles, settings)}${memoryBlock(memory ?? null)}${notesBlock(settings.coachNotes)}${reviewSection}
 
 # WHAT TO DO
 If the user already gave you enough to work with — training days per week, session

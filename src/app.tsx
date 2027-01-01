@@ -121,7 +121,14 @@ export function App() {
     >
       <main>
         <UpdateBanner />
-        {tab === 'log' && <LogView />}
+        {tab === 'log' && (
+          <LogView
+            onReviewMeso={() => {
+              setCoachIntent('review-meso')
+              setTab('insights')
+            }}
+          />
+        )}
         {tab === 'history' && <HistoryView />}
         {tab === 'insights' && (
           <CoachView
