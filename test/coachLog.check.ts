@@ -118,13 +118,14 @@ function main() {
   assert.equal(deload.find((g) => g.name === 'Bench Press')?.weight, 60)
 
   const accepted = acceptCoachGuesses(
-    '```json\n[{"name":"Bench Press","weight":142,"reps":11},{"name":"Made Up","weight":50,"reps":8},{"name":"Curl","weight":40,"reps":10}]\n```',
+    '```json\n[{"name":"Bench Press","weight":142,"reps":11,"note":"Slightly heavier after easy 8s"},{"name":"Made Up","weight":50,"reps":8,"note":"Ignore"},{"name":"Curl","weight":40,"reps":10,"note":"No history"}]\n```',
     meso.days.flatMap((d) => d.exercises),
     [finished],
   )
   assert.deepEqual(accepted.map((g) => g.name), ['Bench Press'])
   assert.equal(accepted[0].weight, 142.5)
   assert.equal(accepted[0].reps, 11)
+  assert.equal(accepted[0].note, 'Slightly heavier after easy 8s')
 
   const generated = generateWorkoutExercises(meso, { weekIndex: 0, dayIndex: 0, isDeload: false, isFirstWeek: true }, [], {
     'bench press': { weight: 135, reps: 12 },

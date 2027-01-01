@@ -27,11 +27,11 @@ import { RestTimer } from './RestTimer'
 import { armRestAlert, type AlertOutcome } from '../restAlert'
 import { restDone, subscribeRestDone } from '../restWatch'
 import { localDate, localDateDaysAgo } from '../dates'
-import { isScoringWorkout } from '../records'
+import { isCompletedSet, isScoringWorkout } from '../records'
 import { dayMarkers } from '../calendar'
 import { exerciseHistory, weightsFilledForward, allSetsDone, adjustedRepsTarget, parseNumberDraft, shownDraft, shownReps, shownWeight } from '../setEntry'
-import { guessNextTargets, mergeGuesses } from '../predictions'
-import { loadGuesses, saveGuesses } from '../targetStore'
+import { activeCoachAdjustment, applyCoachAdjustments, guessNextTargets, mergeGuesses, revertExerciseToBaseline } from '../predictions'
+import { clearCoachAdjustment, clearCoachAdjustments, loadCoachAdjustments, loadGuesses, saveGuesses } from '../targetStore'
 import { refineGuesses } from '../coachPredict'
 
 const PHASES: CheckinPhase[] = ['start', 'end']
@@ -66,11 +66,25 @@ export function LogView() {
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [checkinDismissed, setCheckinDismissed] = useState<Record<string, true>>({})
   const [checkinOpen, setCheckinOpen] = useState<string | null>(null)
+  const [coachNoteOpen, setCoachNoteOpen] = useState<string | null>(null)
+  const [coachVersion, setCoachVersion] = useState(0)
   const [weightAsk, setWeightAsk] = useState<null | { exIdx: number; setIdx: number; name: string }>(null)
   const [weightDraft, setWeightDraft] = useState('')
   const [weightError, setWeightError] = useState('')
 
   const activeMeso = mesocycles.find((m) => m.status === 'active' && !m.imported) ?? null
+  const activeMesoForWorkout = active?.mesoId
+    ? (mesocycles.find((m) => m.id === active.mesoId && !m.deleted) ?? null)
+    : null
+  const baselineTargets = useMemo(() => {
+    if (!activeMesoForWorkout) return {}
+    const live = guessNextTargets({ workouts, finished: null, meso: activeMesoForWorkout, unit: settings.units })
+    return mergeGuesses(live, loadGuesses())
+  }, [activeMesoForWorkout, workouts, settings.units, active?.id])
+  const coachAdjustments = useMemo(() => {
+    void coachVersion
+    return loadCoachAdjustments()
+  }, [active?.id, coachVersion])
 
   // A dismissed check-in stays dismissed only while its phase still applies. Unchecking every
   // set re-arms the soreness question; unchecking or adding a set re-arms the pump one.
@@ -297,6 +311,20 @@ export function LogView() {
     setWeightAsk(null)
   }
 
+  function undoCoachAdjustment(
+    exIdx: number,
+    name: string,
+    baseline: { weight: number | null; reps: number | null } | null,
+  ) {
+    clearCoachAdjustment(name)
+    setCoachVersion((v) => v + 1)
+    setCoachNoteOpen((cur) => (cur === getState().active?.exercises[exIdx]?.id ? null : cur))
+    patch((a) => ({
+      ...a,
+      exercises: a.exercises.map((e, i) => (i === exIdx ? revertExerciseToBaseline(e, baseline) : e)),
+    }))
+  }
+
   async function saveFinished(finished: Workout) {
     // The active workout is cleared only after the history write is committed; on failure it stays.
     const err = await finishWorkout(finished)
@@ -310,10 +338,16 @@ export function LogView() {
     if (finished.status === 'skipped') return
     const state = getState()
     const meso = finished.mesoId ? (state.mesocycles.find((m) => m.id === finished.mesoId && !m.deleted) ?? null) : null
+    // Staleness: clear any old Coach adjustment for exercises just performed before writing
+    // the new Baseline target and (optionally) asking the coach to refine it.
+    const performedNames = finished.exercises
+      .filter((ex) => !ex.skipReason && ex.sets.some(isCompletedSet))
+      .map((ex) => ex.name)
+    clearCoachAdjustments(performedNames)
     // A Quick workout has no meso, but its exercises still get next-time guesses.
     const guesses = guessNextTargets({ workouts: state.workouts, finished, meso, unit: settings.units })
     saveGuesses(guesses)
-    if (settings.ai?.apiKey) void refineGuesses(settings.ai, state.workouts, finished, meso, settings.units)
+    if (settings.ai?.apiKey) void refineGuesses(settings.ai, state.workouts, finished, meso, settings.units, guesses)
   }
 
   function commitFinish(base: ActiveWorkout, skipEmptyReason?: string) {
@@ -369,7 +403,9 @@ export function LogView() {
     if (!activeMeso) return
     const pos = mesoPosition(activeMeso, workouts)
     const live = guessNextTargets({ workouts, finished: null, meso: activeMeso, unit: settings.units })
-    const exercises = generateWorkoutExercises(activeMeso, pos, workouts, mergeGuesses(live, loadGuesses()))
+    const baseline = mergeGuesses(live, loadGuesses())
+    const effective = applyCoachAdjustments(baseline, loadCoachAdjustments())
+    const exercises = generateWorkoutExercises(activeMeso, pos, workouts, effective)
     setActive({
       id: uid(),
       date: localDate(),
@@ -488,10 +524,28 @@ export function LogView() {
       </div>
       <LogCalendar workouts={workouts} units={settings.units} activeId={active.id} dropbox={dropboxConfigured(settings)} meso={activeMeso} />
 
-      {active.exercises.map((ex, exIdx) => (
+      {active.exercises.map((ex, exIdx) => {
+        const key = ex.name.trim().toLowerCase()
+        const baseline = baselineTargets[key] ?? null
+        const coachAdj = activeCoachAdjustment(ex, baseline, coachAdjustments[key])
+        return (
         <div key={ex.id} class="card exercise-card">
           <div class="exercise-head">
-            <span class="exercise-name">{ex.name}</span>
+            <span class="exercise-name">
+              {ex.name}
+              {coachAdj && (
+                <button
+                  type="button"
+                  class={`coach-dot-btn ${coachNoteOpen === ex.id ? 'open' : ''}`}
+                  aria-expanded={coachNoteOpen === ex.id}
+                  aria-label={`Coach adjustment for ${ex.name}`}
+                  title="Coach adjustment — tap to see Coach note"
+                  onClick={() => setCoachNoteOpen((cur) => (cur === ex.id ? null : ex.id))}
+                >
+                  <span class="coach-dot" aria-hidden="true" />
+                </button>
+              )}
+            </span>
             <div class="btn-row" style={{ margin: 0 }}>
               <button
                 class="text-btn"
@@ -536,6 +590,25 @@ export function LogView() {
               </button>
             </div>
           </div>
+          {coachAdj && coachNoteOpen === ex.id && (
+            <div class="coach-note-box" role="region" aria-label={`Coach note for ${ex.name}`}>
+              <div class="coach-note-text">{coachAdj.note}</div>
+              <div class="coach-note-foot">
+                <span class="muted small">
+                  {formatTarget(baseline, settings.units)
+                    ? `Baseline: ${formatTarget(baseline, settings.units)}`
+                    : 'No baseline target'}
+                </span>
+                <button
+                  class="text-btn"
+                  type="button"
+                  onClick={() => undoCoachAdjustment(exIdx, ex.name, baseline)}
+                >
+                  Undo
+                </button>
+              </div>
+            </div>
+          )}
           {ex.skipReason ? (
             <p class="muted">Skipped · {ex.skipReason}</p>
           ) : (
@@ -689,7 +762,8 @@ export function LogView() {
           />
           )}
         </div>
-      ))}
+        )
+      })}
 
       <button class="btn wide" onClick={() => setPicker('add')}>
         ＋ Add exercise
@@ -800,6 +874,17 @@ export function LogView() {
       )}
     </div>
   )
+}
+
+function formatTarget(
+  target: { weight: number | null; reps: number | null } | null | undefined,
+  unit: string,
+): string | null {
+  if (!target) return null
+  const load = target.weight != null ? `${target.weight} ${unit}` : null
+  const reps = target.reps != null ? `${target.reps} ${target.reps === 1 ? 'rep' : 'reps'}` : null
+  if (load && reps) return `${load} × ${reps}`
+  return load ?? reps
 }
 
 function formatHistorySet(weight: number | null, reps: number | null, unit: string): string {
