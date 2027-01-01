@@ -310,11 +310,10 @@ export function LogView() {
     if (dropboxConfigured(settings)) sync()
     const state = getState()
     const meso = finished.mesoId ? (state.mesocycles.find((m) => m.id === finished.mesoId && !m.deleted) ?? null) : null
-    if (meso) {
-      const guesses = guessNextTargets({ workouts: state.workouts, finished, meso, unit: settings.units })
-      saveGuesses(guesses)
-      if (settings.ai?.apiKey) void refineGuesses(settings.ai, state.workouts, finished, meso, settings.units)
-    }
+    // A Quick workout has no meso, but its exercises still get next-time guesses.
+    const guesses = guessNextTargets({ workouts: state.workouts, finished, meso, unit: settings.units })
+    saveGuesses(guesses)
+    if (settings.ai?.apiKey) void refineGuesses(settings.ai, state.workouts, finished, meso, settings.units)
   }
 
   function finish() {
