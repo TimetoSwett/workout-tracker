@@ -42,6 +42,22 @@ export function isHardSet(s: LoggedSet): boolean {
   return isCompletedSet(s) && (s.reps ?? 0) > 0 && !isTopSet(s)
 }
 
+/** How many hard sets a set is worth. A Myo-rep match set with two or more mini-sets
+ *  counts as 2: the mini-sets near failure add roughly a second set's stimulus. It stays one
+ *  logged set, so Set count and progression are unchanged. */
+export function hardSetValue(s: LoggedSet): number {
+  if (!isHardSet(s)) return 0
+  const minis = (s.myoReps ?? []).filter((n) => Number.isFinite(n) && n > 0)
+  return minis.length >= 2 ? 2 : 1
+}
+
+/** Reps lifted in a hard set, mini-sets included. */
+export function hardSetReps(s: LoggedSet): number {
+  if (!isHardSet(s)) return 0
+  const minis = (s.myoReps ?? []).filter((n) => Number.isFinite(n) && n > 0)
+  return (s.reps ?? 0) + minis.reduce((a, b) => a + b, 0)
+}
+
 /** A heavy warm-up the user labelled as a top set. It is real lifting, so it can hold a
  *  record (`isScoringSet`), but it is not hypertrophy work, so it is not a hard set. */
 export function isTopSet(s: Pick<LoggedSet, 'kind'>): boolean {

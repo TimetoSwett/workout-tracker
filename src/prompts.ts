@@ -10,6 +10,8 @@ import {
   beatsRecord,
   estimate1RM,
   isCompletedSet,
+  hardSetReps,
+  hardSetValue,
   isHardSet,
   isScoringSet,
   isTopSet,
@@ -40,7 +42,7 @@ function bestSet(ex: LoggedExercise): RecordSet | undefined {
 export function volumeOf(w: Workout): number {
   if (!isScoringWorkout(w)) return 0
   return w.exercises.reduce(
-    (sum, ex) => sum + ex.sets.reduce((s, set) => (isHardSet(set) ? s + (set.weight ?? 0) * set.reps! : s), 0),
+    (sum, ex) => sum + ex.sets.reduce((s, set) => (isHardSet(set) ? s + (set.weight ?? 0) * hardSetReps(set) : s), 0),
     0,
   )
 }
@@ -49,7 +51,7 @@ export function volumeOf(w: Workout): number {
  *  session summary counts with. */
 export function setCount(w: Workout): number {
   if (!isScoringWorkout(w)) return 0
-  return w.exercises.reduce((n, ex) => n + ex.sets.filter(isHardSet).length, 0)
+  return w.exercises.reduce((n, ex) => n + ex.sets.reduce((k, s) => k + hardSetValue(s), 0), 0)
 }
 
 export function durationMin(w: Workout): number {
@@ -137,7 +139,7 @@ export function compileWorkouts(workouts: Workout[], settings: Settings, mesocyc
           // counted, and is not reported as unfinished.
           const top = counts && isTopSet(s) && isCompletedSet(s)
           if (performed) {
-            hardSets++
+            hardSets += hardSetValue(s)
             const r = s.reps!
             if (r <= 5) repBuckets['1-5']++
             else if (r <= 10) repBuckets['6-10']++
@@ -322,7 +324,7 @@ export function compileHistorySummary(workouts: Workout[], settings: Settings): 
         // from the monthly hard-set totals, and accepted any row with reps whether or
         // not it was ever completed.
         if (!isHardSet(s)) continue
-        m.sets++
+        m.sets += hardSetValue(s)
         m.reps.push(s.reps!)
         if (s.reps! <= 6) m.heavy++
       }
