@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import type { LoggedExercise, Template } from '../types'
+import type { LoggedExercise } from '../types'
 import { EXERCISE_PRESETS } from '../types'
 import { getState } from '../store'
 
@@ -18,7 +18,6 @@ export function ExercisePicker({ onPick, onClose, swapping }: Props) {
 
   const names = new Set<string>(EXERCISE_PRESETS)
   for (const w of getState().workouts) for (const ex of w.exercises) names.add(ex.name)
-  for (const t of getState().templates as Template[]) for (const ex of t.exercises) names.add(ex.name)
   if (getState().active) for (const ex of getState().active!.exercises) names.delete(ex.name)
 
   const matches = [...names]

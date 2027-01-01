@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import type { ActiveWorkout, LoggedExercise, LoggedSet, Template, Workout } from '../types'
-import { ConversionInProgressError, finishWorkout, getState, saveMesocycle, setActive as storeSetActive, setTemplates, uid, upsertWorkout, useStore } from '../store'
+import type { ActiveWorkout, LoggedExercise, LoggedSet, Workout } from '../types'
+import { ConversionInProgressError, finishWorkout, getState, saveMesocycle, setActive as storeSetActive, uid, upsertWorkout, useStore } from '../store'
+import { DEFAULT_QUICK_WORKOUT_NAME, isQuickWorkout, quickWorkoutTitle, startQuickWorkout } from '../quickWorkout'
 import { swapInPlan } from '../planSwap'
 import { sync } from '../sync'
 import { dropboxConfigured } from '../dropbox'
@@ -46,7 +47,7 @@ function restDoneStatus(o: AlertOutcome): string {
 }
 
 export function LogView() {
-  const { active, settings, workouts, templates, mesocycles } = useStore()
+  const { active, settings, workouts, mesocycles } = useStore()
   const [picker, setPicker] = useState<'add' | number | null>(null)
   const [historyId, setHistoryId] = useState<string | null>(null)
   const [skipPrompt, setSkipPrompt] = useState<null | { kind: 'day' } | { kind: 'exercise'; id: string }>(null)
@@ -146,21 +147,8 @@ export function LogView() {
     setActive(fn(cur))
   }
 
-  function startWorkout(name?: string, exercises?: LoggedExercise[]) {
-    setActive({
-      id: uid(),
-      date: localDate(),
-      startedAt: Date.now(),
-      name,
-      exercises: exercises ?? [],
-    })
-  }
-
-  function startTemplate(t: Template) {
-    startWorkout(
-      t.name,
-      t.exercises.map((ex) => emptyExercise(ex.name)),
-    )
+  function startQuick() {
+    setActive(startQuickWorkout(uid(), localDate(), Date.now()))
   }
 
   function pickExercise(name: string, keep: boolean) {
@@ -322,6 +310,7 @@ export function LogView() {
     if (dropboxConfigured(settings)) sync()
     const state = getState()
     const meso = finished.mesoId ? (state.mesocycles.find((m) => m.id === finished.mesoId && !m.deleted) ?? null) : null
+    // A Quick workout has no meso, but its exercises still get next-time guesses.
     const guesses = guessNextTargets({ workouts: state.workouts, finished, meso, unit: settings.units })
     saveGuesses(guesses)
     if (settings.ai?.apiKey) void refineGuesses(settings.ai, state.workouts, finished, meso, settings.units)
@@ -331,6 +320,7 @@ export function LogView() {
     if (!active) return
     const trimmed: ActiveWorkout = {
       ...active,
+      ...(isQuickWorkout(active) ? { name: quickWorkoutTitle(active.name) } : null),
       exercises: active.exercises
         .map((ex) =>
           ex.skipReason
@@ -389,20 +379,6 @@ export function LogView() {
     })
   }
 
-  function saveAsTemplate() {
-    if (!active || active.exercises.length === 0) return
-    const name = prompt('Template name', active.name ?? '')?.trim()
-    if (!name) return
-    const t: Template = {
-      id: uid(),
-      name,
-      exercises: active.exercises.map((ex) => ({ name: ex.name, sets: Math.max(1, ex.sets.length) })),
-    }
-    setTemplates([...templates, t])
-    patch((a) => ({ ...a, name }))
-    showToast(`Template “${name}” saved`)
-  }
-
   if (!active) {
     return (
       <div class="view cols">
@@ -432,8 +408,8 @@ export function LogView() {
             })()}
           </div>
         )}
-        <button class={`btn big wide ${activeMeso ? 'ghost' : 'primary'}`} onClick={() => startWorkout()}>
-          Start empty workout
+        <button class={`btn big wide ${activeMeso ? 'ghost' : 'primary'}`} onClick={startQuick}>
+          Start quick workout
         </button>
         <NextDays meso={activeMeso} workouts={workouts} />
         <LogCalendar
@@ -443,19 +419,6 @@ export function LogView() {
           meso={activeMeso}
           onStartPlanned={startMesoWorkout}
         />
-        {templates.length > 0 && (
-          <div class="card">
-            <h3>Templates</h3>
-            {templates.map((t) => (
-              <button key={t.id} class="template-row" onClick={() => startTemplate(t)}>
-                <span class="template-name">{t.name}</span>
-                <span class="template-meta">
-                  {t.exercises.map((e) => e.name).join(' · ').slice(0, 60)}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
         {workouts.length > 0 && (
           <div class="card stat-row">
             <div>
@@ -500,7 +463,18 @@ export function LogView() {
     <div class="view log-scroll">
       <div class="log-header">
         <div>
-          <div class="log-title">{active.name ?? 'Workout'}</div>
+          {isQuickWorkout(active) ? (
+            <input
+              class="log-title-input"
+              type="text"
+              aria-label="Quick workout name"
+              placeholder={DEFAULT_QUICK_WORKOUT_NAME}
+              value={active.name ?? ''}
+              onInput={(e) => patch((a) => ({ ...a, name: (e.target as HTMLInputElement).value }))}
+            />
+          ) : (
+            <div class="log-title">{active.name ?? 'Workout'}</div>
+          )}
           <div class="log-sub">
             {active.date} · {elapsed} min elapsed
           </div>
@@ -719,9 +693,6 @@ export function LogView() {
       </button>
 
       <div class="log-actions">
-        <button class="btn ghost" onClick={saveAsTemplate}>
-          Save as template
-        </button>
         {confirmDiscard ? (
           <>
             <span class="confirm-text">Discard workout?</span>

@@ -60,10 +60,26 @@ async function main() {
     assert.equal(store.getState().active, null, 'deliberate active:null wins')
   }
 
-  // templates:[null] falls back to legacy templates.
+  // Retired templates in old saved data load without errors and are not exposed in state.
   {
-    const { store } = await boot(null, false, { workouts: [], mesocycles: [], templates: [{ id: 'fake-t', name: 'Fake', exercises: [] }] }, JSON.stringify({ templates: [null], settings: {} }))
-    assert.deepEqual(store.getState().templates.map((t: any) => t.id), ['fake-t'], 'legacy templates kept over bad elements')
+    const { store } = await boot(
+      null,
+      false,
+      { workouts: [], mesocycles: [], templates: [{ id: 'fake-t', name: 'Fake', exercises: [] }] },
+      JSON.stringify({ templates: [null], settings: {} }),
+    )
+    assert.equal('templates' in store.getState(), false, 'retired templates are not exposed on state')
+  }
+
+  // Malformed settings in the split active slice falls back to wt.v1.
+  {
+    const { store } = await boot(
+      null,
+      false,
+      { workouts: [], mesocycles: [], settings: { units: 'kg' } },
+      JSON.stringify({ settings: 'bad' }),
+    )
+    assert.equal(store.getState().settings.units, 'kg', 'legacy settings kept over malformed split slice')
   }
   console.log('storageMigrationInvalid: checks passed')
 }

@@ -54,7 +54,7 @@ interface Props {
 }
 
 export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = {}) {
-  const { workouts, settings, mesocycles, templates } = useStore()
+  const { workouts, settings, mesocycles } = useStore()
   const [, force] = useState(0)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [input, setInput] = useState('')
@@ -171,7 +171,7 @@ export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = 
   }
 
   function commitCoachPlan(parsed: ReturnType<typeof parseMesoDraftJson>, existing?: Mesocycle) {
-    const known = collectKnownExerciseNames(workouts, templates, mesocycles)
+    const known = collectKnownExerciseNames(workouts, mesocycles)
     const { meso, unmatchedExerciseNames } = buildMesoDraft(parsed, known)
     const scheduled = withUsableSchedule(meso, localDate())
     const saved: Mesocycle = existing
@@ -536,7 +536,6 @@ export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = 
           meso={active.draftMeso}
           settings={settings}
           workouts={workouts}
-          templates={templates}
           mesocycles={mesocycles}
           alreadySaved={mesocycles.some((m) => m.id === active.draftMeso!.id && !m.deleted)}
           onAccept={acceptDraft}
