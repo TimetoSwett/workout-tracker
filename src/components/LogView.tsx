@@ -5,7 +5,8 @@ import { DEFAULT_QUICK_WORKOUT_NAME, isQuickWorkout, startQuickWorkout } from '.
 import { swapInPlan } from '../planSwap'
 import { sync } from '../sync'
 import { dropboxConfigured } from '../dropbox'
-import { buildSkippedWorkout, deloadWeekOf, generateWorkoutExercises, mesoPosition, muscleGroupName } from '../mesoEngine'
+import { buildSkippedWorkout, deloadWeekOf, mesoPosition, muscleGroupName } from '../mesoEngine'
+import { buildMesoDayExercises, canMoveToNextDay, moveExerciseToNextDay, movedFromDayLabel } from '../moveExercise'
 import {
   JOINT_PAIN_OPTIONS,
   PUMP_OPTIONS,
@@ -526,7 +527,7 @@ export function LogView() {
     const live = guessNextTargets({ workouts, finished: null, meso: activeMeso, unit: settings.units })
     const baseline = mergeGuesses(live, loadGuesses())
     const effective = applyCoachAdjustments(baseline, loadCoachAdjustments())
-    const exercises = generateWorkoutExercises(activeMeso, pos, workouts, effective)
+    const exercises = buildMesoDayExercises(activeMeso, pos, workouts, effective)
     setActive({
       id: uid(),
       date: localDate(),
@@ -650,6 +651,8 @@ export function LogView() {
         const baseline = baselineTargets[key] ?? null
         const coachAdj = activeCoachAdjustment(ex, baseline, coachAdjustments[key])
         const volume = setCountNote(activeMesoForWorkout, ex, workouts, active.mesoWeek)
+        const movedFrom = movedFromDayLabel(active, ex, activeMesoForWorkout)
+        const canMove = canMoveToNextDay(active, ex, activeMesoForWorkout)
         return (
         <div key={ex.id} class="card exercise-card">
           <div class="exercise-head">
@@ -691,14 +694,31 @@ export function LogView() {
                   Undo
                 </button>
               ) : (
-                <button
-                  class="text-btn"
-                  type="button"
-                  aria-label={`Skip ${ex.name}`}
-                  onClick={() => setSkipPrompt({ kind: 'exercise', id: ex.id })}
-                >
-                  Skip
-                </button>
+                <>
+                  {canMove && (
+                    <button
+                      class="text-btn"
+                      type="button"
+                      aria-label={`Move ${ex.name} to next day`}
+                      onClick={() =>
+                        patch((a) => ({
+                          ...a,
+                          exercises: a.exercises.map((e) => (e.id === ex.id ? moveExerciseToNextDay(e) : e)),
+                        }))
+                      }
+                    >
+                      Move to next day
+                    </button>
+                  )}
+                  <button
+                    class="text-btn"
+                    type="button"
+                    aria-label={`Skip ${ex.name}`}
+                    onClick={() => setSkipPrompt({ kind: 'exercise', id: ex.id })}
+                  >
+                    Skip
+                  </button>
+                </>
               )}
               <button class="icon-btn" title="Swap exercise" onClick={() => setPicker(exIdx)}>
                 ⇄
@@ -712,6 +732,7 @@ export function LogView() {
               </button>
             </div>
           </div>
+          {movedFrom && <span class="badge moved-tag">Moved from {movedFrom}</span>}
           {volume && <p class="muted small set-count-note">{volume}</p>}
           {coachAdj && coachNoteOpen === ex.id && (
             <div class="coach-note-box" role="region" aria-label={`Coach note for ${ex.name}`}>

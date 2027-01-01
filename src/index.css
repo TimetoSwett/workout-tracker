@@ -330,6 +330,13 @@ button {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-bottom: 8px;
+}
+
+.moved-tag {
+  display: inline-block;
   margin-bottom: 8px;
 }
 
