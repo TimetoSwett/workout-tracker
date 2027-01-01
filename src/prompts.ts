@@ -3,6 +3,7 @@ import { mesoGoalType } from './mesoGoal'
 import { MUSCLE_GROUPS } from './types'
 import { dateOf } from './dates'
 import { muscleGroupName } from './mesoEngine'
+import { deloadWarningCoachLine, earlyDeloadWarning } from './deloadWarning'
 import { formatMyoSet } from './myoMatch'
 import { exerciseFeelText } from './ratings'
 import { compileMetrics, nutritionBlock } from './nutrition'
@@ -59,7 +60,12 @@ export function durationMin(w: Workout): number {
   return Math.round((end - w.startedAt) / 60000)
 }
 
-export function compileWorkouts(workouts: Workout[], settings: Settings, mesocycles: Mesocycle[] = []): string {
+export function compileWorkouts(
+  workouts: Workout[],
+  settings: Settings,
+  mesocycles: Mesocycle[] = [],
+  allWorkouts: Workout[] = workouts,
+): string {
   const lines: string[] = []
   lines.push(`Units: ${settings.units}`)
   lines.push(`Workouts (${workouts.filter(isScoringWorkout).length}), oldest first.`)
@@ -69,6 +75,9 @@ export function compileWorkouts(workouts: Workout[], settings: Settings, mesocyc
   lines.push(
     'A set marked [not completed] was entered but never performed. It is excluded from every hard-set count and rep distribution below; read it as a plan, not as work done.',
   )
+  const activeMeso = mesocycles.find((m) => m.status === 'active' && !m.deleted && !m.imported) ?? null
+  const warning = earlyDeloadWarning(activeMeso, allWorkouts)
+  if (warning) lines.push(deloadWarningCoachLine(warning))
   const mesoById = new Map(mesocycles.map((m) => [m.id, m]))
 
   // Per-exercise load trends (best set, est 1RM via Epley, first → last in
