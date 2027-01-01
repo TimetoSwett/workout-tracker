@@ -19,6 +19,18 @@ import {
 } from '../checkin'
 import { Checkin } from './Checkin'
 import { emptyPlannedExercises, prepareWorkoutForFinish, skipExercise, unskipExercise } from '../skipExercise'
+import {
+  DEFAULT_MYO_REST_SECONDS,
+  addMiniSet,
+  canMarkMyoMatch,
+  defaultMiniSetReps,
+  formatMyoSet,
+  isMyoMatch,
+  myoProgress,
+  removeMiniSet,
+  toggleMyoMatch,
+  completesMatch,
+} from '../myoMatch'
 import { SkipReasonDialog } from './SkipReason'
 import { ExercisePicker, emptyExercise } from './ExercisePicker'
 import { LogCalendar } from './LogCalendar'
@@ -68,6 +80,10 @@ export function LogView() {
   const [checkinOpen, setCheckinOpen] = useState<string | null>(null)
   const [coachNoteOpen, setCoachNoteOpen] = useState<string | null>(null)
   const [coachVersion, setCoachVersion] = useState(0)
+  const [setMenu, setSetMenu] = useState<string | null>(null)
+  const [miniDrafts, setMiniDrafts] = useState<Record<string, string>>({})
+  const [myoRestSec, setMyoRestSec] = useState(DEFAULT_MYO_REST_SECONDS)
+  const [myoRest, setMyoRest] = useState<{ key: string; endsAt: number } | null>(null)
   const [weightAsk, setWeightAsk] = useState<null | { exIdx: number; setIdx: number; name: string }>(null)
   const [weightDraft, setWeightDraft] = useState('')
   const [weightError, setWeightError] = useState('')
@@ -219,8 +235,11 @@ export function LogView() {
     })
   }
 
-  /** One top set per exercise: marking a set clears the label from any other set. */
+  /** One top set per exercise: marking a set clears the label from any other set
+   *  and clears `myoReps` so `kind: 'top'` and `myoReps` never coexist. */
   function toggleTopSet(exIdx: number, setIdx: number) {
+    const exId = getState().active?.exercises[exIdx]?.id
+    if (exId) setMyoRest((cur) => (cur?.key === `${exId}:${setIdx}` ? null : cur))
     patch((a) => ({
       ...a,
       exercises: a.exercises.map((ex, i) => {
@@ -230,11 +249,95 @@ export function LogView() {
           ...ex,
           sets: ex.sets.map((s, j) => {
             const { kind: _kind, ...rest } = s
-            return j === setIdx && makeTop ? { ...rest, kind: 'top' as const } : rest
+            if (j === setIdx && makeTop) {
+              const { myoReps: _myo, ...clean } = rest
+              return { ...clean, kind: 'top' as const }
+            }
+            return rest
           }),
         }
       }),
     }))
+    setSetMenu(null)
+  }
+
+  function toggleMyoSet(exIdx: number, setIdx: number) {
+    const ex = getState().active?.exercises[exIdx]
+    const s = ex?.sets[setIdx]
+    if (!ex || !s) return
+    const key = `${ex.id}:${setIdx}`
+    if (isMyoMatch(s)) {
+      setMyoRest((cur) => (cur?.key === key ? null : cur))
+      setMiniDrafts((d) => {
+        if (!(key in d)) return d
+        const next = { ...d }
+        delete next[key]
+        return next
+      })
+    }
+    patch((a) => ({
+      ...a,
+      exercises: a.exercises.map((item, i) =>
+        i !== exIdx ? item : { ...item, sets: item.sets.map((set, j) => (j === setIdx ? toggleMyoMatch(set) : set)) },
+      ),
+    }))
+    setSetMenu(null)
+  }
+
+  /** Logs one mini-set and starts the local short rest countdown without touching
+   *  `active.restEndsAt` or re-arming the normal long rest alert. */
+  function logMiniSet(exIdx: number, setIdx: number) {
+    const ex = getState().active?.exercises[exIdx]
+    const s = ex?.sets[setIdx]
+    if (!ex || !s || !isMyoMatch(s)) return
+    const key = `${ex.id}:${setIdx}`
+    const raw = miniDrafts[key] ?? String(defaultMiniSetReps(s) ?? '')
+    const reps = parseInt(raw, 10)
+    if (!Number.isInteger(reps) || reps <= 0) return
+    const updated = addMiniSet(s, reps)
+    // The mini-set that completes the match ends the myo-match set, so the normal rest
+    // between sets starts now (checking off the activation set held it back).
+    const justMatched = completesMatch(s, updated)
+    if (justMatched) armRestAlert()
+    patch((a) => ({
+      ...a,
+      exercises: a.exercises.map((item, i) =>
+        i !== exIdx ? item : { ...item, sets: item.sets.map((set, j) => (j === setIdx ? updated : set)) },
+      ),
+      ...(justMatched
+        ? { restEndsAt: Date.now() + settings.restSeconds * 1000, restTotal: settings.restSeconds }
+        : null),
+    }))
+    setMiniDrafts((d) => {
+      if (!(key in d)) return d
+      const next = { ...d }
+      delete next[key]
+      return next
+    })
+    if (myoProgress(updated).matched) {
+      setMyoRest((cur) => (cur?.key === key ? null : cur))
+    } else if (myoRestSec > 0) {
+      setMyoRest({ key, endsAt: Date.now() + myoRestSec * 1000 })
+    }
+  }
+
+  function deleteMiniSet(exIdx: number, setIdx: number, miniIdx: number) {
+    const ex = getState().active?.exercises[exIdx]
+    const s = ex?.sets[setIdx]
+    if (!ex || !s || !isMyoMatch(s)) return
+    const key = `${ex.id}:${setIdx}`
+    patch((a) => ({
+      ...a,
+      exercises: a.exercises.map((item, i) =>
+        i !== exIdx ? item : { ...item, sets: item.sets.map((set, j) => (j === setIdx ? removeMiniSet(set, miniIdx) : set)) },
+      ),
+    }))
+    setMiniDrafts((d) => {
+      if (!(key in d)) return d
+      const next = { ...d }
+      delete next[key]
+      return next
+    })
   }
 
   function patchExercise(exIdx: number, e: Partial<LoggedExercise>) {
@@ -256,20 +359,37 @@ export function LogView() {
    *  the timer patch overwrote the `done` flag with the pre-tap value. */
   function markSetDone(exIdx: number, setIdx: number, done: boolean, weight?: number) {
     const exercise = getState().active?.exercises[exIdx]
-    if (!exercise?.sets[setIdx]) return
-    if (done) armRestAlert()
+    const currentSet = exercise?.sets[setIdx]
+    if (!exercise || !currentSet) return
     // Target reps are only a placeholder until the set is checked, so checking it writes
     // that number down. Typed reps are kept as they are.
     const fill = (s: LoggedSet): LoggedSet => {
       const reps = done && s.reps == null ? shownReps(s) : null
       return { ...s, done, ...(weight != null ? { weight } : {}), ...(reps != null ? { reps } : {}) }
     }
-    const sets = exercise.sets.map((s, j) => (j === setIdx ? fill(s) : s))
+    const nextSet = fill(currentSet)
+    const key = `${exercise.id}:${setIdx}`
+    const activeMyo = done && isMyoMatch(nextSet) && !myoProgress(nextSet).matched
+    if (done && !activeMyo) armRestAlert()
+    const sets = exercise.sets.map((s, j) => (j === setIdx ? nextSet : s))
     patch((a) => ({
       ...a,
       exercises: a.exercises.map((ex, i) => (i !== exIdx ? ex : { ...ex, sets })),
-      ...(done ? { restEndsAt: Date.now() + settings.restSeconds * 1000, restTotal: settings.restSeconds } : null),
+      ...(done && !activeMyo
+        ? { restEndsAt: Date.now() + settings.restSeconds * 1000, restTotal: settings.restSeconds }
+        : null),
     }))
+    if (activeMyo) {
+      setMiniDrafts((d) => {
+        if (!(key in d)) return d
+        const next = { ...d }
+        delete next[key]
+        return next
+      })
+      if (myoRestSec > 0) setMyoRest({ key, endsAt: Date.now() + myoRestSec * 1000 })
+    } else if (!done) {
+      setMyoRest((cur) => (cur?.key === key ? null : cur))
+    }
     if (!done) return
     // The last set outranks the first when they are the same tap: pump and workload are the
     // questions about the whole exercise.
@@ -620,17 +740,33 @@ export function LogView() {
               <span />
               <span />
             </div>
-            {ex.sets.map((s, setIdx) => (
-              <div key={setIdx} class={`set-row ${s.done ? 'done' : ''}`}>
+            {ex.sets.map((s, setIdx) => {
+              const setKey = `${ex.id}:${setIdx}`
+              const myo = isMyoMatch(s)
+              const menuOpen = setMenu === setKey
+              const prog = myo ? myoProgress(s) : null
+              const myoText = myo ? formatMyoSet(s, settings.units) : null
+              const shortLeft =
+                myoRest?.key === setKey ? Math.max(0, Math.ceil((myoRest.endsAt - Date.now()) / 1000)) : null
+              const miniDefault = myo ? defaultMiniSetReps(s) : null
+              return (
+              <div key={setIdx} class="set-block">
+              <div class={`set-row ${s.done ? 'done' : ''}`}>
                 <button
                   type="button"
-                  class={`set-num ${s.kind === 'top' ? 'top' : ''}`}
-                  aria-pressed={s.kind === 'top'}
-                  aria-label={s.kind === 'top' ? `Set ${setIdx + 1} is a top set. Tap to make it a work set` : `Set ${setIdx + 1}. Tap to mark as a top set`}
-                  title={s.kind === 'top' ? 'Top set (heavy warm-up, not counted in volume). Tap to make it a work set' : 'Tap to mark as a top set (heavy warm-up)'}
-                  onClick={() => toggleTopSet(exIdx, setIdx)}
+                  class={`set-num ${s.kind === 'top' ? 'top' : myo ? 'myo' : ''}`}
+                  aria-expanded={menuOpen}
+                  aria-label={
+                    s.kind === 'top'
+                      ? `Set ${setIdx + 1} is a top set. Tap for set options`
+                      : myo
+                        ? `Set ${setIdx + 1} is a myo-rep match set. Tap for set options`
+                        : `Set ${setIdx + 1}. Tap for set options`
+                  }
+                  title="Set options (Top set, Myo-match)"
+                  onClick={() => setSetMenu((cur) => (cur === setKey ? null : setKey))}
                 >
-                  {s.kind === 'top' ? 'T' : setIdx + 1}
+                  {s.kind === 'top' ? 'T' : myo ? 'M' : setIdx + 1}
                 </button>
                 <input
                   class="set-input"
@@ -678,7 +814,115 @@ export function LogView() {
                   ✕
                 </button>
               </div>
-            ))}
+              {menuOpen && (
+                <div class="set-options" role="group" aria-label={`Set ${setIdx + 1} options`}>
+                  <button
+                    type="button"
+                    class={`btn small ${s.kind === 'top' ? 'primary' : 'ghost'}`}
+                    aria-pressed={s.kind === 'top'}
+                    onClick={() => toggleTopSet(exIdx, setIdx)}
+                  >
+                    Top set
+                  </button>
+                  <button
+                    type="button"
+                    class={`btn small ${myo ? 'primary' : 'ghost'}`}
+                    aria-pressed={myo}
+                    disabled={!myo && !canMarkMyoMatch(s)}
+                    onClick={() => toggleMyoSet(exIdx, setIdx)}
+                  >
+                    Myo-match
+                  </button>
+                </div>
+              )}
+              {myo && s.done && prog && prog.target > 0 && (
+                <div class="myo-panel">
+                  <div class="myo-head">
+                    <span class={prog.matched ? 'myo-matched' : 'myo-progress'}>
+                      {prog.matched
+                        ? `${myoText ?? `${prog.done} of ${prog.target} matched`} · Matched`
+                        : `${prog.done} of ${prog.target} matched`}
+                    </span>
+                    {!prog.matched && myoText && <span class="muted small">{myoText}</span>}
+                  </div>
+                  {(s.myoReps?.length ?? 0) > 0 && (
+                    <div class="myo-chips">
+                      {s.myoReps!.map((r, miniIdx) => (
+                        <span key={miniIdx} class="myo-chip">
+                          {r}
+                          <button
+                            type="button"
+                            class="myo-chip-del"
+                            aria-label={`Remove mini-set ${miniIdx + 1}`}
+                            onClick={() => deleteMiniSet(exIdx, setIdx, miniIdx)}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {!prog.matched && shortLeft != null && (
+                    <div class="myo-rest-line">
+                      <span class="muted small">
+                        {shortLeft > 0 ? `Short rest: ${shortLeft}s` : 'Short rest done'}
+                      </span>
+                      <button
+                        type="button"
+                        class="text-btn myo-rest-skip"
+                        onClick={() => setMyoRest(null)}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  )}
+                  {!prog.matched && (
+                    <div class="myo-controls">
+                      <input
+                        class="set-input myo-reps-input"
+                        type="number"
+                        inputMode="numeric"
+                        min="1"
+                        aria-label="Mini-set reps"
+                        value={miniDrafts[setKey] ?? (miniDefault != null ? String(miniDefault) : '')}
+                        onInput={(e) => {
+                          const v = (e.target as HTMLInputElement).value
+                          setMiniDrafts((d) => ({ ...d, [setKey]: v }))
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') logMiniSet(exIdx, setIdx)
+                        }}
+                      />
+                      <button
+                        type="button"
+                        class="btn small primary"
+                        onClick={() => logMiniSet(exIdx, setIdx)}
+                      >
+                        ＋ Mini-set
+                      </button>
+                      <label class="myo-rest-edit muted small">
+                        <span>Rest</span>
+                        <input
+                          class="set-input myo-rest-input"
+                          type="number"
+                          inputMode="numeric"
+                          min="0"
+                          aria-label="Short rest seconds"
+                          value={myoRestSec}
+                          onInput={(e) => {
+                            const n = parseInt((e.target as HTMLInputElement).value, 10)
+                            if (Number.isFinite(n) && n >= 0) setMyoRestSec(n)
+                          }}
+                        />
+                        <span>s</span>
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )}
+              </div>
+              )
+            })}
             <button
               class="btn small ghost wide"
               onClick={() =>

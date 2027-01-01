@@ -1,5 +1,6 @@
 import type { ActiveWorkout, LoggedExercise, Workout } from './types'
 import { quickWorkoutTitle, isQuickWorkout } from './quickWorkout'
+import { cleanMyoRepsForFinish } from './myoMatch'
 import { isCompletedSet } from './records'
 
 export function skipReasonText(choice: string, other: string): string {
@@ -69,7 +70,12 @@ export function prepareWorkoutForFinish(
     .map((ex) =>
       ex.skipReason
         ? ex
-        : { ...ex, sets: ex.sets.filter((s) => (s.weight ?? 0) > 0 || (s.reps ?? 0) > 0) },
+        : {
+            ...ex,
+            sets: ex.sets
+              .filter((s) => (s.weight ?? 0) > 0 || (s.reps ?? 0) > 0)
+              .map(cleanMyoRepsForFinish),
+          },
     )
     .filter((ex) => ex.skipReason || ex.sets.length > 0)
   if (exercises.length === 0) return null

@@ -66,6 +66,10 @@ _Avoid_: Heavy single, opener, warm-up (on its own)
 A set that counts as training volume and decides the next Target.
 _Avoid_: Back-off set, working set
 
+**Myo-rep match set**:
+A work set where an activation set is followed by short-rest mini-sets at the same weight until the mini-sets match the activation set's reps (shown as e.g. "12 + 4·4·4 @ 50 lbs"). Logged and displayed as one set; does not change Targets, set counts, or progression.
+_Avoid_: Cluster set, drop set, rest-pause (on its own)
+
 **Check-in**:
 The ratings given for one exercise during a session: soreness and joint pain at the start, pump and workload at the end. Check-ins decide whether that exercise gains, keeps, or loses a set next week.
 _Avoid_: Feedback, survey

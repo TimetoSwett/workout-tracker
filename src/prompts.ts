@@ -2,6 +2,7 @@ import type { CoachMemory, DailyMetric, LoggedExercise, Mesocycle, Philosophy, P
 import { MUSCLE_GROUPS } from './types'
 import { dateOf } from './dates'
 import { muscleGroupName } from './mesoEngine'
+import { formatMyoSet } from './myoMatch'
 import { exerciseFeelText } from './ratings'
 import { compileMetrics, nutritionBlock } from './nutrition'
 import {
@@ -142,7 +143,7 @@ export function compileWorkouts(workouts: Workout[], settings: Settings, mesocyc
             else if (r <= 15) repBuckets['11-15']++
             else repBuckets['16+']++
           }
-          const actual = `${s.weight ?? '?'}${settings.units}x${s.reps ?? '?'}`
+          const actual = formatMyoSet(s, settings.units) ?? `${s.weight ?? '?'}${settings.units}x${s.reps ?? '?'}`
           const hasTarget = s.weightTarget != null || s.repsTarget != null
           const detail = hasTarget
             ? `${actual} (target ${s.weightTarget ?? '?'}${settings.units}x${s.repsTarget ?? '?'})`
