@@ -108,13 +108,23 @@ function main() {
           id: 'i2',
           name: 'Incline Press',
           templateExerciseId: 'tex-incline',
-          // Higher weight, fewer reps: 135x10 -> 140x8.
-          sets: [doneSet(140, 8), doneSet(140, 8)],
+          // Higher weight and a real strength drop: 135x10 -> 140x6 (e1RM 180 -> 168).
+          sets: [doneSet(140, 6), doneSet(140, 6)],
         },
       ]),
     ]
     assert.deepEqual(earlyDeloadSignals(meso, perfOnly).map((s) => s.kind), ['performance'])
     assert.equal(earlyDeloadWarning(meso, perfOnly), null, '1 of 3 signals does not warn')
+
+    // Normal progression is not a drop: +5 lbs and two fewer reps holds the e1RM.
+    const progressed = [
+      ...baseWeek1(),
+      mesoSession(1, 0, [
+        { id: 'b2', name: 'Bench Press', sets: [doneSet(190, 8), doneSet(190, 8)] },
+        { id: 'i2', name: 'Incline Press', sets: [doneSet(140, 8), doneSet(140, 8)] },
+      ]),
+    ]
+    assert.deepEqual(earlyDeloadSignals(meso, progressed), [], 'weight went up, reps dipped: progression')
 
     // Top set alone (work set maintained 185x10) must NOT count as a performance drop.
     const topSetNotDrop = [

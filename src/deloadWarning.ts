@@ -40,6 +40,16 @@ function bestWorkSet(ex: LoggedExercise): RecordSet | null {
   return best ?? null
 }
 
+/** Estimated strength (e1RM) must fall this much before a weight change counts as a drop. */
+export const E1RM_DROP = 0.025
+
+/** Fewer reps at the same weight, or a real fall in estimated strength. Adding 5 lbs and
+ *  losing two reps is normal progression (the e1RM holds), not fatigue. */
+export function isPerformanceDrop(prev: RecordSet, cur: RecordSet): boolean {
+  if (cur.weight === prev.weight) return cur.reps < prev.reps
+  return cur.e1rm < prev.e1rm * (1 - E1RM_DROP)
+}
+
 /** Evaluates the three fatigue signals across `currentWeek` and `currentWeek - 1`,
  *  counting only performed sessions of `meso` (ignoring Quick workouts, skipped days,
  *  and skipped exercises). */
@@ -54,8 +64,8 @@ export function earlyDeloadSignals(
 
   const inWindow = (w: Workout) => w.mesoWeek === currentWeek || w.mesoWeek === currentWeek - 1
 
-  // 1. Performance drop: 2+ different Lifts whose best work set (skip top sets) got fewer
-  //    reps at the same or a higher weight than that Lift's previous session.
+  // 1. Performance drop: 2+ different Lifts whose best work set (skip top sets) fell against
+  //    that Lift's previous session (`isPerformanceDrop`).
   const byLift = new Map<string, { week: number | undefined; best: RecordSet }[]>()
   for (const w of mesoWorkouts) {
     for (const ex of w.exercises) {
@@ -80,7 +90,7 @@ export function earlyDeloadSignals(
     if (latestIdx <= 0) continue
     const cur = entries[latestIdx].best
     const prev = entries[latestIdx - 1].best
-    if (cur.weight >= prev.weight && cur.reps < prev.reps) perfDrops++
+    if (isPerformanceDrop(prev, cur)) perfDrops++
   }
 
   // 2. Recovery: 2+ exercises rated "I'm still sore" (soreness === 3) or workload "Too much" (workload === 3).
