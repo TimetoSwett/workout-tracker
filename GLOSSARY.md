@@ -70,7 +70,7 @@ A set that counts as training volume and decides the next Target.
 _Avoid_: Back-off set, working set
 
 **Myo-rep match set**:
-A work set where an activation set is followed by short-rest mini-sets at the same weight until the mini-sets match the activation set's reps (shown as e.g. "12 + 4·4·4 @ 50 lbs"). Logged and displayed as one set; does not change Targets, set counts, or progression.
+A work set where an activation set is followed by short-rest mini-sets at the same weight until the mini-sets match the activation set's reps (shown as e.g. "12 + 4·4·4 @ 50 lbs"). Logged and displayed as one set; does not change Targets, Set count, or progression. In stats (hard sets, volume) one with two or more mini-sets counts as 2 hard sets, and its mini-set reps count toward volume.
 _Avoid_: Cluster set, drop set, rest-pause (on its own)
 
 **Check-in**:

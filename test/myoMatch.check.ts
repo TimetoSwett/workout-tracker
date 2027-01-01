@@ -20,7 +20,7 @@ const { prepareWorkoutForFinish } = require('../src/skipExercise') as typeof imp
 const { generateWorkoutExercises, mesoPosition } = require('../src/mesoEngine') as typeof import('../src/mesoEngine')
 const { guessNextTargets } = require('../src/predictions') as typeof import('../src/predictions')
 const { compileWorkouts, setCount, volumeOf } = require('../src/prompts') as typeof import('../src/prompts')
-const { isHardSet, isScoringSet, liftRecords } = require('../src/records') as typeof import('../src/records')
+const { hardSetReps, hardSetValue, isHardSet, isScoringSet, liftRecords } = require('../src/records') as typeof import('../src/records')
 const { decodeWorkout, encodeWorkout } = require('../src/weightWire') as typeof import('../src/weightWire')
 const { exportWorkoutBackup, importWorkoutBackup } = require('../src/workoutBackup') as typeof import('../src/workoutBackup')
 
@@ -182,11 +182,12 @@ function main() {
     const settings = { units: 'lbs', restSeconds: 90, philosophy: 'hypertrophy' } as const
     const coachText = compileWorkouts([withMyo], settings, [meso])
     assert.match(coachText, /12 \+ 4·4·4 @ 50 lbs/)
-    assert.match(coachText, /Session summary: 2 hard sets/)
+    assert.match(coachText, /Session summary: 3 hard sets/)
 
-    // Targets, set counts, volume, and records stay identical to a plain work set.
-    assert.equal(setCount(withMyo), setCount(plain))
-    assert.equal(volumeOf(withMyo), volumeOf(plain))
+    // Targets, Set count and records stay identical to a plain work set. Stats count the
+    // myo-match set as 2 hard sets (3 mini-sets) and add the mini-set reps to volume.
+    assert.equal(setCount(withMyo), setCount(plain) + 1)
+    assert.equal(volumeOf(withMyo), volumeOf(plain) + 50 * 12)
     assert.equal(isHardSet(withMyo.exercises[0].sets[1]), isHardSet(plain.exercises[0].sets[1]))
     assert.equal(isScoringSet(withMyo.exercises[0].sets[1]), isScoringSet(plain.exercises[0].sets[1]))
     assert.deepEqual(liftRecords([withMyo]), liftRecords([plain]))
@@ -255,6 +256,16 @@ function main() {
     assert.equal(completesMatch(matched, addMiniSet(matched, 3)), false, 'going over after a match does not restart rest')
     const notChecked: LoggedSet = { weight: 50, reps: 12, done: false, myoReps: [4, 4] }
     assert.equal(completesMatch(notChecked, addMiniSet(notChecked, 4)), false, 'activation set not checked off')
+  })
+
+  // 7. Stats: a myo-match set with 2+ mini-sets is worth 2 hard sets; its mini-set reps count
+  check(() => {
+    assert.equal(hardSetValue({ weight: 50, reps: 12, done: true }), 1)
+    assert.equal(hardSetValue({ weight: 50, reps: 12, done: true, myoReps: [12] }), 1, 'one mini-set is still one set')
+    assert.equal(hardSetValue({ weight: 50, reps: 12, done: true, myoReps: [4, 4, 4] }), 2)
+    assert.equal(hardSetValue({ weight: 50, reps: 12, done: false, myoReps: [4, 4, 4] }), 0, 'not checked off counts nothing')
+    assert.equal(hardSetValue({ weight: 80, reps: 4, done: true, kind: 'top' }), 0, 'top set still counts nothing')
+    assert.equal(hardSetReps({ weight: 50, reps: 12, done: true, myoReps: [4, 4, 4] }), 24)
   })
 
   console.log(`myoMatch: ${n} checks passed`)
