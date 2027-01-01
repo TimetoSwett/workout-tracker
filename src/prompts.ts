@@ -1,4 +1,5 @@
 import type { CoachMemory, DailyMetric, LoggedExercise, Mesocycle, Philosophy, Profile, Settings, Workout } from './types'
+import { mesoGoalType } from './mesoGoal'
 import { MUSCLE_GROUPS } from './types'
 import { dateOf } from './dates'
 import { muscleGroupName } from './mesoEngine'
@@ -109,7 +110,7 @@ export function compileWorkouts(workouts: Workout[], settings: Settings, mesocyc
       const m = mesoById.get(w.mesoId)
       if (m) {
         lines.push(
-          `Block: ${m.name} — ${m.weeksPlanned} weeks${m.deloadWeek != null ? `, deload on week ${m.deloadWeek + 1}` : ''}${m.goal ? `, intent: ${m.goal}` : ''}`,
+          `Block: ${m.name} — ${m.weeksPlanned} weeks${m.deloadWeek != null ? `, deload on week ${m.deloadWeek + 1}` : ''}${m.goal ? `, intent: ${m.goal}` : ''}, goal type: ${mesoGoalType(m)}`,
         )
       }
     }
@@ -382,7 +383,9 @@ mesocycle builder themselves. This app does not let you create the mesocycle dir
   otherwise repeat). There is nothing to prescribe there beyond exercise, set count,
   and rep range.
 - The \`goal\` field is a short free-text sentence describing the intent of the block
-  (e.g. "Hypertrophy block, emphasize back and arms, 4 days/week").`
+  (e.g. "Hypertrophy block, emphasize back and arms, 4 days/week").
+- \`goalType\` is "strength" for a heavy low-rep block (no top sets; the first exercise of
+  each day is its main lift) and "hypertrophy" otherwise.`
 
 function muscleGroupsBlock(settings: Settings): string {
   return `\n# MUSCLE GROUPS\n${MUSCLE_GROUPS.map((g) => `${g.id}. ${muscleGroupName(g.id, settings.muscleGroupNames)}`).join('\n')}`
@@ -396,6 +399,7 @@ function compileMesocycles(mesocycles: Mesocycle[], settings: Settings): string 
   for (const m of live.slice(0, 8)) {
     const deload = m.deloadWeek != null ? `, deload week ${m.deloadWeek + 1}` : ''
     lines.push(`\n## ${m.name} — ${m.status}${m.imported ? ', imported' : ''} — ${m.weeksPlanned} weeks${deload}`)
+    lines.push(`Goal type: ${mesoGoalType(m)}`)
     if (m.goal) lines.push(`Goal: ${m.goal}`)
     if (m.priorities.length) {
       lines.push(
@@ -426,6 +430,7 @@ before or after it — matching this shape exactly:
 {
   "name": string,
   "goal": string,
+  "goalType": "hypertrophy" | "strength",
   "unit": "lbs" | "kg",
   "weeksPlanned": integer >= 1,
   "deloadWeek": integer | null,

@@ -1,5 +1,6 @@
 import type { LoggedExercise, Mesocycle, MesoTemplateExercise, Workout } from './types'
 import { isScoringWorkout } from './records'
+import { isMainLift, isStrengthMeso } from './mesoGoal'
 
 /**
  * Check-ins set next week's set count for each plan slot, the RP Strength way.
@@ -12,7 +13,8 @@ import { isScoringWorkout } from './records'
  * - healed early (never sore / healed a while ago) with pump below Amazing and workload
  *   Easy or Pretty good → one set more
  * - anything else, including an unanswered check-in → keep
- * Limits: min 2 (or the plan, if it plans fewer), max planned + 2.
+ * Limits: min 2 (or the plan, if it plans fewer), max planned + 2; a strength block's main
+ * lifts (first exercise of each Meso day) max planned + 1.
  */
 
 export type SetChange = -1 | 0 | 1
@@ -42,9 +44,9 @@ export function checkinSetChange(ex: Rated): CheckinVerdict {
 export const MAX_EXTRA_SETS = 2
 export const MIN_SETS = 2
 
-export function setLimits(planned: number): { min: number; max: number } {
+export function setLimits(planned: number, strengthMainLift = false): { min: number; max: number } {
   const p = Math.max(1, planned)
-  return { min: Math.min(MIN_SETS, p), max: p + MAX_EXTRA_SETS }
+  return { min: Math.min(MIN_SETS, p), max: p + (strengthMainLift ? 1 : MAX_EXTRA_SETS) }
 }
 
 export interface SlotSession {
@@ -95,7 +97,7 @@ export function slotSetCount(
   workouts: Workout[],
 ): SetCountResult {
   const planned = Math.max(1, tex.sets)
-  const { min, max } = setLimits(planned)
+  const { min, max } = setLimits(planned, isStrengthMeso(meso) && isMainLift(meso, tex))
   let count = planned
   let change: SetChange = 0
   let reason: string | null = null

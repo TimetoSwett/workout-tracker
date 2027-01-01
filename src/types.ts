@@ -153,6 +153,8 @@ export interface Mesocycle {
   deleted?: boolean
   imported?: boolean
   goal?: string
+  /** 'strength' or 'hypertrophy'; missing means hypertrophy (every plan before this field). */
+  goalType?: 'hypertrophy' | 'strength'
 }
 
 export type AIProvider = 'anthropic' | 'openai'

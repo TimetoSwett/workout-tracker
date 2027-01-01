@@ -10,6 +10,7 @@ import { isValidTrainingWeekdays } from '../schedule'
 import { loadCoachAdjustments, loadGuesses } from '../targetStore'
 import { previewUpcomingDay, upcomingMesoWeeks, type UpcomingMesoDay } from '../upcomingMeso'
 import { ExercisePicker } from './ExercisePicker'
+import { MESO_GOAL_LABELS, mesoGoalType, type MesoGoalType } from '../mesoGoal'
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -19,6 +20,8 @@ const PRIORITY_TYPES: PriorityType[] = ['maintain', 'grow', 'emphasize']
 interface Draft {
   id?: string
   name: string
+  goal?: string
+  goalType: MesoGoalType
   unit: 'lbs' | 'kg'
   weeksPlanned: number
   startDate?: string
@@ -34,7 +37,7 @@ function emptyDay(n: number): MesoTemplateDay {
 function draftFromMeso(m: Mesocycle): Draft {
   const priorities: Record<number, PriorityType> = {}
   for (const p of m.priorities) priorities[p.muscleGroupId] = p.type
-  return { id: m.id, name: m.name, unit: m.unit, weeksPlanned: m.weeksPlanned, startDate: m.startDate ?? undefined, trainingWeekdays: m.trainingWeekdays ?? undefined, days: m.days.map((d) => ({ ...d, exercises: [...d.exercises] })), priorities }
+  return { id: m.id, name: m.name, goal: m.goal, goalType: mesoGoalType(m), unit: m.unit, weeksPlanned: m.weeksPlanned, startDate: m.startDate ?? undefined, trainingWeekdays: m.trainingWeekdays ?? undefined, days: m.days.map((d) => ({ ...d, exercises: [...d.exercises] })), priorities }
 }
 
 function parseRepRange(v: string): [number, number] | undefined {
@@ -84,7 +87,7 @@ export function MesocyclesView({ onPlanMeso }: Props = {}) {
   const previewMeso = previewTarget ? (live.find((m) => m.id === previewTarget.mesoId) ?? null) : null
 
   function startCreate() {
-    setDraft({ name: '', unit: settings.units, weeksPlanned: 5, days: [emptyDay(1)], priorities: {} })
+    setDraft({ name: '', goalType: 'hypertrophy', unit: settings.units, weeksPlanned: 5, days: [emptyDay(1)], priorities: {} })
   }
 
   function startEdit(m: Mesocycle) {
@@ -116,6 +119,9 @@ export function MesocyclesView({ onPlanMeso }: Props = {}) {
     const meso: Mesocycle = {
       id: draft.id ?? uid(),
       name,
+      // The editor has no goal text box; keep what the plan already had.
+      ...(draft.goal ? { goal: draft.goal } : {}),
+      goalType: draft.goalType,
       unit: draft.unit,
       weeksPlanned: Math.max(1, draft.weeksPlanned),
       deloadWeek: Math.max(0, draft.weeksPlanned - 1),
@@ -194,6 +200,16 @@ export function MesocyclesView({ onPlanMeso }: Props = {}) {
               <button class={draft.unit === 'kg' ? 'active' : ''} onClick={() => patchDraft((d) => ({ ...d, unit: 'kg' }))}>
                 kg
               </button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span>Meso goal</span>
+            <div class="seg">
+              {(Object.keys(MESO_GOAL_LABELS) as MesoGoalType[]).map((g) => (
+                <button key={g} class={draft.goalType === g ? 'active' : ''} aria-pressed={draft.goalType === g} onClick={() => patchDraft((d) => ({ ...d, goalType: g }))}>
+                  {MESO_GOAL_LABELS[g]}
+                </button>
+              ))}
             </div>
           </div>
           <div class="setting-row">

@@ -3,6 +3,7 @@ import type { Mesocycle, MesoPriority, MesoTemplateDay, MesoTemplateExercise, Se
 import { MUSCLE_GROUPS } from '../types'
 import { clampDeloadWeek, deloadWeekOf, muscleGroupName } from '../mesoEngine'
 import { collectKnownExerciseNames } from '../mesoDraft'
+import { MESO_GOAL_LABELS, mesoGoalType, type MesoGoalType } from '../mesoGoal'
 import { uid } from '../store'
 import { ExercisePicker } from './ExercisePicker'
 
@@ -12,6 +13,7 @@ const PRIORITY_TYPES: PriorityType[] = ['maintain', 'grow', 'emphasize']
 interface Draft {
   name: string
   goal: string
+  goalType: MesoGoalType
   unit: 'lbs' | 'kg'
   weeksPlanned: number
   /** 0-based, same as `Mesocycle.deloadWeek`. */
@@ -26,6 +28,7 @@ function draftFromMeso(m: Mesocycle): Draft {
   return {
     name: m.name,
     goal: m.goal ?? '',
+    goalType: mesoGoalType(m),
     unit: m.unit,
     weeksPlanned: m.weeksPlanned,
     // The coach can deliberately put the deload mid-block; honour what it drafted rather
@@ -105,6 +108,7 @@ export function MesoDraftReview({ meso, settings, workouts, mesocycles, onAccept
       id: meso.id,
       name,
       goal: draft.goal.trim() || undefined,
+      goalType: draft.goalType,
       unit: draft.unit,
       weeksPlanned,
       deloadWeek: clampDeloadWeek(draft.deloadWeek, weeksPlanned),
@@ -141,6 +145,16 @@ export function MesoDraftReview({ meso, settings, workouts, mesocycles, onAccept
           value={draft.goal}
           onInput={(e) => patch((d) => ({ ...d, goal: (e.target as HTMLTextAreaElement).value }))}
         />
+        <div class="setting-row">
+          <span>Meso goal</span>
+          <div class="seg">
+            {(Object.keys(MESO_GOAL_LABELS) as MesoGoalType[]).map((g) => (
+              <button key={g} class={draft.goalType === g ? 'active' : ''} aria-pressed={draft.goalType === g} onClick={() => patch((d) => ({ ...d, goalType: g }))}>
+                {MESO_GOAL_LABELS[g]}
+              </button>
+            ))}
+          </div>
+        </div>
         <div class="setting-row">
           <span>Unit</span>
           <div class="seg">

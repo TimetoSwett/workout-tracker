@@ -55,6 +55,7 @@ function merge<T extends { id: string; updatedAt?: number; deleted?: boolean }>(
 }
 
 const SCHEDULE_KEYS = ['startDate', 'trainingWeekdays'] as const
+const GOAL_KEYS = ['goal', 'goalType'] as const
 
 /** Newer mesocycle wins, except a schedule field the newer record has no key for at all
  *  (saved by a build that predates it) is kept from the older record. An explicit `null`
@@ -64,13 +65,18 @@ function mergeMeso(newer: Mesocycle, older: Mesocycle): Mesocycle {
   for (const k of SCHEDULE_KEYS) {
     if (!(k in newer) && k in older) out = { ...out, [k]: older[k] }
   }
+  // Builds before the meso goal type (and their plan editor) saved plans without these
+  // keys; an edit there must not wipe the goal.
+  for (const k of GOAL_KEYS) {
+    if (!(k in newer) && k in older && older[k] != null) out = { ...out, [k]: older[k] }
+  }
   return out
 }
 
-/** True when the merged plan's schedule fields differ from the remote record's. A missing
+/** True when the merged plan's schedule or goal fields differ from the remote record's. A missing
  *  key and an explicit `null` are different; weekdays compare by value. */
 function scheduleDiffers(merged: Mesocycle, remote: Mesocycle): boolean {
-  return SCHEDULE_KEYS.some((k) => {
+  return [...SCHEDULE_KEYS, ...GOAL_KEYS].some((k) => {
     const m = merged[k]
     const r = remote[k]
     if ((m === undefined) !== (r === undefined)) return true
