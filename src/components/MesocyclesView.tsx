@@ -5,8 +5,10 @@ import { getState, saveMesocycle, setHistory, setSettings, uid, upsertMesocycle,
 import { parseRpExport } from '../rpImport'
 import { mesoPosition, muscleGroupName } from '../mesoEngine'
 import { cloneMesoAsTemplate } from '../mesoClone'
-import { isLocalDate } from '../dates'
+import { isLocalDate, localDate } from '../dates'
 import { isValidTrainingWeekdays } from '../schedule'
+import { loadCoachAdjustments, loadGuesses } from '../targetStore'
+import { previewUpcomingDay, upcomingMesoWeeks, type UpcomingMesoDay } from '../upcomingMeso'
 import { ExercisePicker } from './ExercisePicker'
 
 const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -45,6 +47,23 @@ function repRangeText(r: [number, number] | undefined): string {
   return r ? `${r[0]}-${r[1]}` : ''
 }
 
+function formatUpcomingDate(iso: string, today: string): string {
+  if (iso === today) return 'Today'
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
+function formatTarget(
+  target: { weight: number | null; reps: number | null } | null | undefined,
+  unit: string,
+): string | null {
+  if (!target) return null
+  const load = target.weight != null ? `${target.weight} ${unit}` : null
+  const reps = target.reps != null ? `${target.reps} ${target.reps === 1 ? 'rep' : 'reps'}` : null
+  if (load && reps) return `${load} × ${reps}`
+  return load ?? reps
+}
+
 interface Props {
   onPlanMeso?: () => void
 }
@@ -56,9 +75,13 @@ export function MesocyclesView({ onPlanMeso }: Props = {}) {
   const [importMsg, setImportMsg] = useState('')
   const [showMuscleGroups, setShowMuscleGroups] = useState(false)
   const [confirmCloneId, setConfirmCloneId] = useState<string | null>(null)
+  const [selectedWeeks, setSelectedWeeks] = useState<Record<string, number>>({})
+  const [previewTarget, setPreviewTarget] = useState<{ mesoId: string; day: UpcomingMesoDay } | null>(null)
 
+  const today = localDate()
   const live = [...mesocycles].sort((a, b) => b.createdAt - a.createdAt)
   const hasAny = live.length > 0
+  const previewMeso = previewTarget ? (live.find((m) => m.id === previewTarget.mesoId) ?? null) : null
 
   function startCreate() {
     setDraft({ name: '', unit: settings.units, weeksPlanned: 5, days: [emptyDay(1)], priorities: {} })
@@ -356,6 +379,8 @@ export function MesocyclesView({ onPlanMeso }: Props = {}) {
 
       {live.map((m) => {
         const pos = !m.imported && m.status === 'active' ? mesoPosition(m, workouts) : null
+        const weeks = pos ? upcomingMesoWeeks(m, workouts, today) : []
+        const activeWeek = weeks.find((w) => w.weekIndex === selectedWeeks[m.id]) ?? weeks[0] ?? null
         return (
           <div key={m.id} class="card">
             <div class="workout-title">
@@ -368,6 +393,57 @@ export function MesocyclesView({ onPlanMeso }: Props = {}) {
               </div>
             )}
             <div class="muted small">{m.days.length} day template · {m.weeksPlanned} weeks</div>
+            {pos && weeks.length > 0 && (
+              <div class="upcoming-section">
+                <div class="seg week-tabs" role="tablist" aria-label="Upcoming weeks">
+                  {weeks.map((w) => {
+                    const selected = activeWeek?.weekIndex === w.weekIndex
+                    return (
+                      <button
+                        key={w.weekIndex}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        class={selected ? 'active' : ''}
+                        onClick={() => setSelectedWeeks((s) => ({ ...s, [m.id]: w.weekIndex }))}
+                      >
+                        Wk {w.weekIndex + 1}
+                        {w.isDeload ? ' · Deload' : ''}
+                      </button>
+                    )
+                  })}
+                </div>
+                {activeWeek && (
+                  <div class="upcoming-day-list">
+                    {activeWeek.days.map((day) => (
+                      <button
+                        key={day.slot}
+                        type="button"
+                        class="template-row upcoming-day-row"
+                        onClick={() => setPreviewTarget({ mesoId: m.id, day })}
+                      >
+                        <span class="upcoming-day-head">
+                          <span class="template-name">{day.label}</span>
+                          <span class="upcoming-badges">
+                            {day.isNext && <span class="badge accent">Next</span>}
+                            {day.isDeload && <span class="badge deload">Deload</span>}
+                          </span>
+                        </span>
+                        <span class="template-meta">
+                          {day.exerciseCount} {day.exerciseCount === 1 ? 'exercise' : 'exercises'}
+                          {day.date ? ` · ${formatUpcomingDate(day.date, today)}` : ''}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {pos && weeks.length === 0 && (
+              <div class="muted small" style={{ marginTop: 8 }}>
+                All planned Meso days completed.
+              </div>
+            )}
             {!m.imported && (
               <div class="btn-row">
                 <button class="btn small ghost" onClick={() => startEdit(m)}>
@@ -444,6 +520,102 @@ export function MesocyclesView({ onPlanMeso }: Props = {}) {
           </>
         )}
       </div>
+
+      {previewMeso && previewTarget && (() => {
+        const { day, exercises } = previewUpcomingDay({
+          meso: previewMeso,
+          day: previewTarget.day,
+          workouts,
+          unit: settings.units,
+          storedBaselines: loadGuesses(),
+          coachAdjustments: loadCoachAdjustments(),
+        })
+        return (
+          <div class="modal-backdrop" onClick={() => setPreviewTarget(null)}>
+            <div
+              class="modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Upcoming ${day.label}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div class="history-head">
+                <div>
+                  <h3>{day.label}</h3>
+                  <div class="muted small">
+                    Week {day.weekIndex + 1}/{previewMeso.weeksPlanned}
+                    {day.isDeload ? ' · Deload' : ''}
+                    {day.isNext ? ' · Next meso day' : ''}
+                    {day.date ? ` · ${formatUpcomingDate(day.date, today)}` : ''}
+                  </div>
+                </div>
+                <button class="text-btn" type="button" onClick={() => setPreviewTarget(null)}>
+                  Close
+                </button>
+              </div>
+              {day.isDeload && (
+                <p class="muted small upcoming-deload-banner">
+                  Deload week — lighter load and no top sets.
+                </p>
+              )}
+              {exercises.length === 0 ? (
+                <p class="muted">No exercises planned for this Meso day.</p>
+              ) : (
+                <ul class="upcoming-ex-list">
+                  {exercises.map((ex) => {
+                    const muscle = ex.muscleGroupId != null ? muscleGroupName(ex.muscleGroupId, settings.muscleGroupNames) : null
+                    const targetText = formatTarget(ex.target, settings.units)
+                    const baselineText = formatTarget(ex.baselineTarget, settings.units)
+                    const topText = formatTarget(ex.topSet, settings.units)
+                    return (
+                      <li key={ex.id} class="upcoming-ex-item">
+                        <div class="upcoming-ex-head">
+                          <span class="exercise-name">
+                            {ex.name}
+                            {ex.coachAdjustment && (
+                              <span
+                                class="coach-dot upcoming-coach-dot"
+                                title="Coach adjustment"
+                                aria-label="Coach adjustment"
+                              />
+                            )}
+                          </span>
+                          {muscle && <span class="muted small">{muscle}</span>}
+                        </div>
+                        {topText && (
+                          <div class="upcoming-ex-target muted small">
+                            Top set · {topText}
+                          </div>
+                        )}
+                        <div class="upcoming-ex-target">
+                          {ex.topSet
+                            ? `${ex.workSets} ${ex.workSets === 1 ? 'work set' : 'work sets'}`
+                            : `${ex.sets} ${ex.sets === 1 ? 'set' : 'sets'}`}
+                          {' · '}
+                          {targetText
+                            ? targetText
+                            : ex.repRange
+                              ? `${ex.repRange[0]}–${ex.repRange[1]} reps`
+                              : <span class="muted">No target yet</span>}
+                        </div>
+                        {ex.coachAdjustment && (
+                          <div class="coach-note-box upcoming-coach-note">
+                            <div class="coach-note-text">{ex.coachAdjustment.note}</div>
+                            {baselineText && (
+                              <div class="muted small">Baseline target: {baselineText}</div>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+              <p class="muted small">Read-only preview — targets reflect what the app would suggest today.</p>
+            </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }

@@ -388,6 +388,101 @@ button {
   margin-top: 8px;
 }
 
+.upcoming-section {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.week-tabs {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.week-tabs button {
+  white-space: nowrap;
+}
+
+.upcoming-day-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.upcoming-day-row:last-child {
+  margin-bottom: 0;
+}
+
+.upcoming-day-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.upcoming-badges {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.badge.accent {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.badge.deload {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.upcoming-deload-banner {
+  margin: 0 0 10px;
+}
+
+.upcoming-ex-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+
+.upcoming-ex-item {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.upcoming-ex-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.upcoming-coach-dot {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 6px;
+}
+
+.upcoming-ex-target {
+  font-size: 0.9rem;
+  margin-top: 3px;
+}
+
+.upcoming-coach-note {
+  margin-top: 6px;
+  margin-bottom: 0;
+}
+
 .text-btn {
   background: var(--card-2);
   border: 1px solid var(--border);
