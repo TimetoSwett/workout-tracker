@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ActiveWorkout, LoggedExercise, LoggedSet, Mesocycle, Workout } from '../types'
-import { ConversionInProgressError, finishWorkout, getState, saveMesocycle, setActive as storeSetActive, uid, upsertWorkout, useStore } from '../store'
+import { ConversionInProgressError, finishWorkout, getState, saveMesocycle, setActive as storeSetActive, uid, upsertMesocycle, upsertWorkout, useStore } from '../store'
 import { DEFAULT_QUICK_WORKOUT_NAME, isQuickWorkout, startQuickWorkout } from '../quickWorkout'
+import { dismissDeloadWarning, earlyDeloadWarning, isDeloadWarningDismissed, scheduleEarlyDeload } from '../deloadWarning'
 import { swapInPlan } from '../planSwap'
 import { sync } from '../sync'
 import { dropboxConfigured } from '../dropbox'
@@ -78,6 +79,8 @@ export function LogView() {
   const [tick, setTick] = useState(0)
   const [toast, setToast] = useState('')
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [confirmDeloadWeek, setConfirmDeloadWeek] = useState<number | null>(null)
+  const [deloadDismissRev, setDeloadDismissRev] = useState(0)
   const [checkinDismissed, setCheckinDismissed] = useState<Record<string, true>>({})
   const [checkinOpen, setCheckinOpen] = useState<string | null>(null)
   const [coachNoteOpen, setCoachNoteOpen] = useState<string | null>(null)
@@ -541,6 +544,10 @@ export function LogView() {
   }
 
   if (!active) {
+    void deloadDismissRev
+    const deloadWarning = activeMeso ? earlyDeloadWarning(activeMeso, workouts) : null
+    const showDeloadWarning =
+      activeMeso != null && deloadWarning != null && !isDeloadWarningDismissed(activeMeso.id, deloadWarning.currentWeek)
     return (
       <div class="view cols">
         <h1>Ready to train?</h1>
@@ -556,6 +563,32 @@ export function LogView() {
                     Week {pos.weekIndex + 1}/{activeMeso.weeksPlanned} — {day?.label ?? 'Day'}
                     {pos.isDeload ? ' (deload)' : ''}
                   </div>
+                  {showDeloadWarning && deloadWarning && (
+                    <div class="deload-warning-card" role="region" aria-label="Early deload warning">
+                      <p class="deload-warning-text">
+                        Fatigue is building: {deloadWarning.summary}. Deload early?
+                      </p>
+                      <div class="btn-row">
+                        <button
+                          class="btn small primary"
+                          type="button"
+                          onClick={() => setConfirmDeloadWeek(deloadWarning.currentWeek)}
+                        >
+                          Deload next week
+                        </button>
+                        <button
+                          class="btn small ghost"
+                          type="button"
+                          onClick={() => {
+                            dismissDeloadWarning(activeMeso.id, deloadWarning.currentWeek)
+                            setDeloadDismissRev((n) => n + 1)
+                          }}
+                        >
+                          Not now
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <button class="btn primary big" onClick={startMesoWorkout}>
                     Start {day?.label ?? 'workout'}
                   </button>
@@ -603,6 +636,40 @@ export function LogView() {
             onChoose={applySkip}
             onCancel={() => setSkipPrompt(null)}
           />
+        )}
+        {confirmDeloadWeek != null && activeMeso && (
+          <div class="modal-backdrop" onClick={() => setConfirmDeloadWeek(null)}>
+            <div
+              class="modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Confirm early deload"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3>Deload next week?</h3>
+              <p class="muted small">
+                Week {confirmDeloadWeek + 1} will finish as normal. Week {confirmDeloadWeek + 2} will become
+                your Deload week, and {activeMeso.name} will end after it.
+              </p>
+              <div class="btn-row">
+                <button
+                  class="btn primary"
+                  type="button"
+                  onClick={() => {
+                    upsertMesocycle(scheduleEarlyDeload(activeMeso, confirmDeloadWeek, Date.now()))
+                    setConfirmDeloadWeek(null)
+                    showToast(`Deload moved to Week ${confirmDeloadWeek + 2}`)
+                    if (dropboxConfigured(settings)) sync()
+                  }}
+                >
+                  Deload next week
+                </button>
+                <button class="btn ghost" type="button" onClick={() => setConfirmDeloadWeek(null)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     )

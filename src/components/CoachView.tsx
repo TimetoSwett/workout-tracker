@@ -157,7 +157,7 @@ export function CoachView({ intent, onIntentHandled, onDraftAccepted }: Props = 
     const ws = windowFor(thread)
     return thread.scope === 'all'
       ? compileHistorySummary(ws, settings)
-      : '\n\n# WORKOUT DATA\n\n' + compileWorkouts(ws, settings, mesocycles)
+      : '\n\n# WORKOUT DATA\n\n' + compileWorkouts(ws, settings, mesocycles, workouts)
   }
 
   function systemFor(thread: CoachThread): string {
