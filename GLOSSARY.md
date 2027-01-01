@@ -74,6 +74,15 @@ _Avoid_: Cluster set, drop set, rest-pause (on its own)
 The ratings given for one exercise during a session: soreness and joint pain at the start, pump and workload at the end. Check-ins decide whether that exercise gains, keeps, or loses a set next week.
 _Avoid_: Feedback, survey
 
+**Set count**:
+How many sets a plan slot gets in a session. It starts at the planned sets and each week's Check-in moves it:
+- joint pain moderate or worse, still sore, or workload Too much: one set fewer;
+- healed just in time or pushed my limits: keep;
+- healed early (never got sore or healed a while ago) with pump below Amazing and workload Easy or Pretty good: one set more;
+- an unanswered Check-in keeps it.
+Limits: one set per week, never under 2 (or the plan, if it plans fewer), never over planned + 2. A Deload keeps the planned sets. Swapped-in and skipped exercises never move it. Moderate or worse joint pain two sessions running suggests a swap. Weight goes up when the set count prescribed that session hit its reps.
+_Avoid_: Volume (on its own), sets (on their own)
+
 ## Targets
 
 **Target**:

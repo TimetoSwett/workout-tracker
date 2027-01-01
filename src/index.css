@@ -1908,3 +1908,7 @@ code {
   opacity: 0.7;
   font-size: 0.8rem;
 }
+
+.set-count-note {
+  margin: -4px 0 8px;
+}

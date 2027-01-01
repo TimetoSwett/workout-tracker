@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import type { ActiveWorkout, LoggedExercise, LoggedSet, Workout } from '../types'
+import type { ActiveWorkout, LoggedExercise, LoggedSet, Mesocycle, Workout } from '../types'
 import { ConversionInProgressError, finishWorkout, getState, saveMesocycle, setActive as storeSetActive, uid, upsertWorkout, useStore } from '../store'
 import { DEFAULT_QUICK_WORKOUT_NAME, isQuickWorkout, startQuickWorkout } from '../quickWorkout'
 import { swapInPlan } from '../planSwap'
 import { sync } from '../sync'
 import { dropboxConfigured } from '../dropbox'
-import { buildSkippedWorkout, generateWorkoutExercises, mesoPosition, muscleGroupName } from '../mesoEngine'
+import { buildSkippedWorkout, deloadWeekOf, generateWorkoutExercises, mesoPosition, muscleGroupName } from '../mesoEngine'
 import {
   JOINT_PAIN_OPTIONS,
   PUMP_OPTIONS,
@@ -45,6 +45,7 @@ import { exerciseHistory, weightsFilledForward, allSetsDone, adjustedRepsTarget,
 import { activeCoachAdjustment, applyCoachAdjustments, guessNextTargets, mergeGuesses, revertExerciseToBaseline } from '../predictions'
 import { clearCoachAdjustment, clearCoachAdjustments, loadCoachAdjustments, loadGuesses, saveGuesses } from '../targetStore'
 import { refineGuesses } from '../coachPredict'
+import { setChangeText, slotSetCount } from '../setCount'
 
 const PHASES: CheckinPhase[] = ['start', 'end']
 const checkinKey = (exId: string, phase: CheckinPhase) => `${exId}:${phase}`
@@ -648,6 +649,7 @@ export function LogView() {
         const key = ex.name.trim().toLowerCase()
         const baseline = baselineTargets[key] ?? null
         const coachAdj = activeCoachAdjustment(ex, baseline, coachAdjustments[key])
+        const volume = setCountNote(activeMesoForWorkout, ex, workouts, active.mesoWeek)
         return (
         <div key={ex.id} class="card exercise-card">
           <div class="exercise-head">
@@ -710,6 +712,7 @@ export function LogView() {
               </button>
             </div>
           </div>
+          {volume && <p class="muted small set-count-note">{volume}</p>}
           {coachAdj && coachNoteOpen === ex.id && (
             <div class="coach-note-box" role="region" aria-label={`Coach note for ${ex.name}`}>
               <div class="coach-note-text">{coachAdj.note}</div>
@@ -1118,6 +1121,24 @@ export function LogView() {
       )}
     </div>
   )
+}
+
+/** Why this slot has more or fewer sets than planned (check-ins), plus a swap hint after
+ *  two sessions of moderate or worse joint pain. Null for swapped-in or extra exercises. */
+function setCountNote(
+  meso: Mesocycle | null,
+  ex: LoggedExercise,
+  workouts: Workout[],
+  mesoWeek: number | undefined,
+): string | null {
+  if (!meso || !ex.templateExerciseId) return null
+  const tex = meso.days.flatMap((d) => d.exercises).find((t) => t.id === ex.templateExerciseId)
+  if (!tex || tex.name.trim().toLowerCase() !== ex.name.trim().toLowerCase()) return null
+  if (mesoWeek != null && mesoWeek === deloadWeekOf(meso)) return null
+  const r = slotSetCount(meso, tex, workouts)
+  const parts = [setChangeText(r), r.suggestSwap ? 'Joint pain two sessions running: consider a swap' : null]
+  const text = parts.filter(Boolean).join(' · ')
+  return text || null
 }
 
 function formatTarget(

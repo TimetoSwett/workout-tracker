@@ -2,6 +2,7 @@ import type { LoggedExercise, Mesocycle, MesoTemplateExercise, Workout } from '.
 import { deloadWeekOf, mesoPosition } from './mesoEngine'
 import { isCompletedSet, isScoringWorkout } from './records'
 import { splitTopSet, topSetIndex, type TopTarget } from './topSet'
+import { lastPrescribedSets } from './setCount'
 
 export interface TargetGuess {
   name: string
@@ -95,6 +96,13 @@ function earnedIncrease(last: Performed, plannedSets: number, goal: number): boo
   return last.setCount >= Math.max(1, plannedSets) && last.reps.every((r) => r >= goal)
 }
 
+/** The set count to judge the last session against: what check-ins prescribed for that slot,
+ *  or the plan's count for exercises outside the plan. */
+function plannedSetsFor(meso: Mesocycle | null, ex: MesoTemplateExercise, workouts: Workout[]): number {
+  if (!meso || !meso.days.some((d) => d.exercises.some((t) => t.id === ex.id))) return ex.sets
+  return lastPrescribedSets(meso, ex, workouts)
+}
+
 /** True when the next time this exercise appears on the plan is a deload week. */
 export function nextAppearanceIsDeload(meso: Mesocycle, workouts: Workout[], name: string): boolean {
   const days = meso.days.length
@@ -182,7 +190,7 @@ export function guessNextTargets(input: {
     const deload = input.meso != null && nextAppearanceIsDeload(input.meso, list, ex.name)
     let weight = last.weight
     if (deload) weight = roundPlate(last.weight * DELOAD)
-    else if (!blocked && goal != null && earnedIncrease(last, ex.sets, goal)) weight = roundPlate(last.weight + increment(input.unit))
+    else if (!blocked && goal != null && earnedIncrease(last, plannedSetsFor(input.meso, ex, list), goal)) weight = roundPlate(last.weight + increment(input.unit))
     guesses.push({ name: ex.name.trim(), weight, reps: goal, top: deload ? null : last.top })
   }
   return guesses
