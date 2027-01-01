@@ -1,4 +1,5 @@
 import type { Mesocycle, MesoPriority, MesoTemplateDay, Workout } from './types'
+import { parseMesoGoalType, type MesoGoalType } from './mesoGoal'
 import { EXERCISE_PRESETS, MUSCLE_GROUPS } from './types'
 
 const VALID_UNITS = new Set(['lbs', 'kg'])
@@ -25,6 +26,7 @@ export interface MesoDraftPriorityJSON {
 export interface MesoDraftJSON {
   name: string
   goal?: string
+  goalType?: MesoGoalType
   unit: 'lbs' | 'kg'
   weeksPlanned: number
   deloadWeek?: number
@@ -125,6 +127,7 @@ export function validateMesoDraftShape(v: unknown): MesoDraftJSON {
   return {
     name: v.name.trim(),
     goal: typeof v.goal === 'string' ? v.goal.trim() : undefined,
+    goalType: parseMesoGoalType(v.goalType),
     unit: v.unit as 'lbs' | 'kg',
     weeksPlanned,
     deloadWeek,
@@ -264,6 +267,7 @@ export function buildMesoDraft(json: MesoDraftJSON, knownNames: Set<string>): Me
     createdAt: now,
     updatedAt: now,
     goal: json.goal,
+    ...(json.goalType ? { goalType: json.goalType } : {}),
   }
   return { meso, unmatchedExerciseNames: [...new Set(unmatched)] }
 }

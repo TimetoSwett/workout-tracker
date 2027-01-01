@@ -4,6 +4,7 @@ import { dateOf } from './dates'
 import { isScoringWorkout } from './records'
 import { splitTopSet, topTargetOf, type TopTarget } from './topSet'
 import { lastPrescribedSets, slotSetCount } from './setCount'
+import { isStrengthMeso } from './mesoGoal'
 
 export function muscleGroupName(id: number, overrides: Record<number, string> | undefined): string {
   return overrides?.[id] ?? MUSCLE_GROUPS.find((g) => g.id === id)?.name ?? `Muscle ${id}`
@@ -138,8 +139,8 @@ export function generateWorkoutExercises(
         : { weight: null, reps: null, done: false, weightTarget: weight, repsTarget: reps },
     )
     // The last session opened with a top set, so this one does too, at the same load.
-    // A deload has no heavy opener.
-    if (!position.isDeload && setCount >= 2) {
+    // A deload has no heavy opener, and neither does a strength block: its work sets are heavy.
+    if (!position.isDeload && !isStrengthMeso(meso) && setCount >= 2) {
       const last = lastPerformance(tex, relevant)
       const top = guess && guess.top !== undefined ? guess.top : last ? topTargetOf(last.sets) : null
       if (top) sets[0] = { weight: null, reps: null, done: false, kind: 'top', weightTarget: top.weight, repsTarget: top.reps }

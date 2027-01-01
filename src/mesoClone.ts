@@ -34,5 +34,6 @@ export function cloneMesoAsTemplate(source: Mesocycle, now: number, newId: () =>
     updatedAt: now,
     imported: false,
     ...(source.goal ? { goal: source.goal } : {}),
+    ...(source.goalType ? { goalType: source.goalType } : {}),
   }
 }

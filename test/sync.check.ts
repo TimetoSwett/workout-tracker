@@ -299,6 +299,25 @@ async function main() {
     eq([after.startDate, after.trainingWeekdays], [null, null], 'cloud stays cleared')
   })
 
+  await check('meso goal: an old build\'s edit without goal keys does not wipe the goal or goal type', async () => {
+    cloud = {}
+    revisions = {}
+    const base = {
+      id: 'm3', name: 'Strength', unit: 'lbs', weeksPlanned: 4, days: [], priorities: [],
+      status: 'active', createdAt: 1, updatedAt: 2,
+    } as const
+    const withGoal = { ...base, goal: 'Heavy bench block', goalType: 'strength' }
+    cloud['/mesocycles.jsonl'] = JSON.stringify(base) + '\n'
+    const a = await device('lbs')
+    a.store.setHistory([], [{ ...withGoal, updatedAt: 1 }] as never)
+    eq(await a.sync(), null, 'A sync')
+    const stored = JSON.parse(cloud['/mesocycles.jsonl'].trim())
+    eq([stored.goal, stored.goalType, stored.updatedAt], ['Heavy bench block', 'strength', 2], 'cloud record repaired')
+    const fresh = await device('lbs')
+    eq(await fresh.sync(), null, 'fresh device sync')
+    eq(fresh.store.getState().mesocycles[0].goalType, 'strength', 'fresh device restores goal type')
+  })
+
   console.log(`\n${checks - failures}/${checks} checks passed`)
   if (failures) process.exit(1)
 }

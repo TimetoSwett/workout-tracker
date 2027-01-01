@@ -24,8 +24,11 @@ _Avoid_: Push, postpone (those mean doing it later, which is the default)
 The last week of a Mesocycle, with reduced load and sets, so fatigue drops before the next block.
 
 **Meso goal**:
-What a Mesocycle trains for: strength or hypertrophy. The progression rules and the coach both follow the goal of the current Mesocycle.
+What a Mesocycle trains for: strength or hypertrophy (a plan saved before this was chosen is hypertrophy). The progression rules and the coach both follow the goal of the current Mesocycle. A strength block has no Top set, and its Main lifts gain at most one set over the plan.
 _Avoid_: Philosophy, coaching style
+
+**Main lift**:
+The first exercise of a Meso day, the heavy lift the day is built around.
 
 **Quick workout**:
 A one-off lifting session outside any Mesocycle, logged set by set. It never counts as a Meso day.
@@ -80,7 +83,7 @@ How many sets a plan slot gets in a session. It starts at the planned sets and e
 - healed just in time or pushed my limits: keep;
 - healed early (never got sore or healed a while ago) with pump below Amazing and workload Easy or Pretty good: one set more;
 - an unanswered Check-in keeps it.
-Limits: one set per week, never under 2 (or the plan, if it plans fewer), never over planned + 2. A Deload keeps the planned sets. Swapped-in and skipped exercises never move it. Moderate or worse joint pain two sessions running suggests a swap. Weight goes up when the set count prescribed that session hit its reps.
+Limits: one set per week, never under 2 (or the plan, if it plans fewer), never over planned + 2 (planned + 1 for a strength block's Main lifts). A Deload keeps the planned sets. Swapped-in and skipped exercises never move it. Moderate or worse joint pain two sessions running suggests a swap. Weight goes up when the set count prescribed that session hit its reps.
 _Avoid_: Volume (on its own), sets (on their own)
 
 ## Targets
